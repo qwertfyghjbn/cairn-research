@@ -15,6 +15,6 @@
   "metering": {
     "input_token_upper_bound": 1048576,
     "output_limit_enforced": true,
-    "price_table": "deepseek-stable"
+    "price_table": "deepseek-stable-round3"
   }
 }

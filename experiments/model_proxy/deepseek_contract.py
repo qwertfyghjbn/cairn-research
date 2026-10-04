@@ -44,7 +44,7 @@ CAMPAIGNS = {
                "prices": "deepseek-stable",
                "pointer": "configs/experiments/admissions/deepseek-round2.json"},
     "round3": {"model": "deepseek-flash-round3", "config": "round3-boundary-v1",
-               "prices": "deepseek-stable",
+               "prices": "deepseek-stable-round3",
                "pointer": "configs/experiments/admissions/deepseek-round3.json"},
 }
 

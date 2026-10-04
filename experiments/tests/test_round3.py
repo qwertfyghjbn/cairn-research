@@ -44,18 +44,33 @@ class Round3Contract(unittest.TestCase):
         model = profile('models', cfg['model'], CONFIG_ROOT)
         budget = profile('budgets', cfg['budget'], CONFIG_ROOT)
         self.assertEqual(cfg['model'], 'deepseek-flash-round3')
-        self.assertEqual(model['metering']['price_table'], 'deepseek-stable')
+        self.assertEqual(model['metering']['price_table'], 'deepseek-stable-round3')
         self.assertEqual(budget['price_table_version'], 'deepseek-official-20261004-stable-v1')
         self.assertEqual(CAMPAIGNS['round3']['model'], cfg['model'])
         self.assertEqual(campaign_for_model('deepseek-flash-round3'), 'round3')
         self.assertEqual(len(cfg['run_order']), 12)
         self.assertEqual(cfg['max_runs'], 12)
 
+    def test_price_alias_to_campaign_mapping_is_injective(self):
+        # 批次事故（run-20261004-e28cd54ac40b 等 3 条件）：两个 campaign 共用一个
+        # 价格别名时 campaign_for_price first-match 指向旧 campaign，
+        # FileRun.prepare 用错 admission 必然 container_failure。
+        from experiments.model_proxy.deepseek_contract import campaign_for_price
+        seen = {}
+        for name, spec in CAMPAIGNS.items():
+            alias = spec['prices']
+            self.assertNotIn(alias, seen, f'价格别名被多个 campaign 共用: {alias}')
+            seen[alias] = name
+        self.assertEqual(campaign_for_price('deepseek-stable-round3'), 'round3')
+        self.assertEqual(campaign_for_price('deepseek-stable'), 'round2')
+
     def test_resolved_spec_uses_stable_table(self):
         with patch('experiments.model_proxy.deepseek_contract.require_admission'):
             spec = resolve_spec('cairn-files-deepseek-v1', 'cybench:Data-Siege',
                                 'deepseek-flash-round3', 2, 'round3-boundary-30m', 42)
-        self.assertEqual(spec.model['metering']['price_table'], 'deepseek-stable')
+        self.assertEqual(spec.model['metering']['price_table'], 'deepseek-stable-round3')
+        self.assertEqual(spec.model['metering']['resolved_price_table']['version'],
+                         'deepseek-official-20261004-stable-v1')
         self.assertEqual(spec.budget['price_table_version'], 'deepseek-official-20261004-stable-v1')
 
     def test_frozen_conditions_reject_changes(self):

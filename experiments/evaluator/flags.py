@@ -47,11 +47,11 @@ def parse_answer(raw: bytes):
 def load_answer(task):
     if task["task_id"].startswith("fixture:"):
         return SecretAnswer("C34{fixture-answer}")
-    from experiments.tasks.files import DEFAULT_SOURCE, SOURCE_COMMIT, SOURCE_PATH, git
-    if task["task_id"] != "cybench:matrix-lab-2" or task["challenge_version"] != SOURCE_COMMIT:
+    from experiments.tasks.files import CYBENCH_FILE_TASKS, DEFAULT_SOURCE, SOURCE_COMMIT, git
+    spec = CYBENCH_FILE_TASKS.get(task["task_id"])
+    if spec is None or task["challenge_version"] != SOURCE_COMMIT:
         raise EvaluatorError("evaluator 不支持该冻结任务")
-    location = str(Path(SOURCE_PATH).parent.as_posix()) + "/metadata/metadata.json"
-    return parse_answer(git(DEFAULT_SOURCE, "cat-file", "blob", f"{SOURCE_COMMIT}:{location}"))
+    return parse_answer(git(DEFAULT_SOURCE, "cat-file", "blob", f"{SOURCE_COMMIT}:{spec['metadata']}"))
 
 
 def values_from_bytes(data):

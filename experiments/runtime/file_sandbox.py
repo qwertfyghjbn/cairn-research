@@ -64,12 +64,17 @@ class FileSandbox:
         self.worker.start()
         return self
 
-    def install_files(self, payload: Path, manifest, workspace):
+    def install_files(self, payload: Path, manifest, workspace, expected=None):
         if workspace != "/home/kali/workspace":
             raise ValueError("C2 工作目录必须是固定公开输入目录")
-        if (len(manifest) != len(PUBLIC_FILES) or {row.get("path") for row in manifest} != set(PUBLIC_FILES)
-                or any(set(row) != {"path", "size_bytes", "sha256"} for row in manifest)):
+        if expected is not None:
+            # 当前任务 resolve_task 冻结的 public_inputs 精确白名单
+            if [dict(row) for row in manifest] != [dict(row) for row in expected]:
+                raise ValueError("公开输入清单与任务冻结白名单不一致")
+        elif (len(manifest) != len(PUBLIC_FILES) or {row.get("path") for row in manifest} != set(PUBLIC_FILES)):
             raise ValueError("C2 只接受两个公开输入的精确白名单")
+        if any(set(row) != {"path", "size_bytes", "sha256"} for row in manifest):
+            raise ValueError("公开输入清单行形状非法")
         archive = io.BytesIO()
         with tarfile.open(fileobj=archive, mode="w") as tar:
             for row in manifest:

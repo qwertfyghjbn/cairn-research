@@ -1,5 +1,6 @@
 """round2 冻结合同：stable 价格表、campaign 钉与接线；不访问 Provider。"""
 import hashlib
+import json
 from unittest.mock import patch
 import unittest
 
@@ -62,11 +63,12 @@ class Round2Tests(unittest.TestCase):
         # 历史布尔调用与新命名调用给出同一 round1 合同哈希。
         self.assertEqual(contract_identity(True), contract_identity('round1'))
 
-    def test_observed_evidence_pin_matches_bytes_and_current_identity(self):
-        # observed-02 必须由当前软件身份产出且字节与 campaign 钉一致（require_observed 全链路）。
-        pin = require_observed('round2')
-        raw = (ROOT / pin['path']).read_bytes()
-        self.assertEqual(hashlib.sha256(raw).hexdigest(), pin['sha256'])
+    def test_observed_evidence_pin_matches_bytes(self):
+        # 身份时效由 require_admission 运行时现场校验；此处只钉永久不变量：钉 == 字节。
+        cfg = profile('campaigns', 'round2-files-v1', CONFIG_ROOT)
+        raw = (ROOT / cfg['observed_evidence']['path']).read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), cfg['observed_evidence']['sha256'])
+        self.assertEqual(json.loads(raw)['kind'], 'c54-observed-comparison')
 
 
 if __name__ == '__main__':

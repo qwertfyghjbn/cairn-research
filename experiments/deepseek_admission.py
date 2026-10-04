@@ -45,7 +45,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--env-file", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--campaign", choices=["round1", "round2"], help="使用正式 campaign profile；仍只发送四个组件请求")
+    parser.add_argument("--campaign", choices=["round1", "round2", "round3"], help="使用正式 campaign profile；仍只发送四个组件请求")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     report = {"status": "BLOCKED", "endpoint": ENDPOINT, "software_sha256": software_identity(),

@@ -106,17 +106,17 @@ def put_file(container, path, data):
         raise FileRunError("container_failure", "网关控制文件原子发布失败")
 
 
-def referenced_paths(data):
+def referenced_paths(data, public_names=PUBLIC_FILES):
     paths = []
     for text in REFERENCE.findall(data.decode("utf-8", "replace")):
         path = PurePosixPath(text)
-        if ".." not in path.parts and "." not in path.parts and path.is_relative_to("/home/kali/workspace") and path.name not in PUBLIC_FILES:
+        if ".." not in path.parts and "." not in path.parts and path.is_relative_to("/home/kali/workspace") and path.name not in public_names:
             paths.append(text)
     return sorted(set(paths))
 
 
-def read_workspace_evidence(worker, path):
-    if referenced_paths(path.encode()) != [path]:
+def read_workspace_evidence(worker, path, public_names=PUBLIC_FILES):
+    if referenced_paths(path.encode(), public_names) != [path]:
         return None
     code = """import os,stat,sys
 fd=os.open('/',os.O_RDONLY|os.O_DIRECTORY)
@@ -414,8 +414,10 @@ os.kill(matches[0],signal.SIGTERM)
         self.collector.capture(data, source, worker_id=worker)
         if time.monotonic_ns() >= self.collector.cutoff_ns:
             return
-        for path in referenced_paths(data):
-            value = read_workspace_evidence(self.sandbox.worker, path)
+        # fixture 任务没有 public_inputs；旧语义对其排除集为空，保持一致。
+        public_names = tuple(row["path"] for row in self.spec.task.get("public_inputs") or ())
+        for path in referenced_paths(data, public_names):
+            value = read_workspace_evidence(self.sandbox.worker, path, public_names)
             if value is not None:
                 self.collector.capture(value, "worker-file:" + path, worker_id=worker)
 

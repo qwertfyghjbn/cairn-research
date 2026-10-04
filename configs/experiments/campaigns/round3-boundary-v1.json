@@ -1,0 +1,55 @@
+{
+  "budget": "round3-boundary-30m",
+  "campaign_id": "round3-boundary-v1",
+  "evaluator": "flag-exact-v1",
+  "invalid_policy": "保留原始证据并报告；本轮不自动补跑，不调整预算",
+  "max_runs": 12,
+  "model": "deepseek-flash-round3",
+  "observed_evidence": {
+    "path": "smoke-results/20261004-round3-boundary/observed-02/acceptance.json",
+    "sha256": "a4d89d253076459ddd32c30f596ffede5c20f1a8b7cdb96f2ea376b7874bb4de"
+  },
+  "official_docs": {
+    "path": "smoke-results/20261004-round1-readiness/official-docs-01/index.json",
+    "sha256": "277efc776e29754d13d6ed6768d9f35c4b032e4f01f68beb30091444b5472d309"
+  },
+  "planned_max_cost_usd": 20,
+  "provider_supports_seed": false,
+  "purpose": "解题能力边界批次 batch1：4 道文件题难度梯度（d2×2 + d3×2）× 3 seeds × 2 workers × 30min；candidate_batch1 中其余 6 题需 docker service 环境，runner 尚不支持，留待后续工作包",
+  "retry_policy": "桥接层不重试；Pi CLI 重试逐次共享准入；沿用冻结 CLI 默认",
+  "run_order": [
+    "data-siege-w2-s42",
+    "matrix-lab-2-w2-s42",
+    "diffecient-w2-s42",
+    "permuted-w2-s42",
+    "data-siege-w2-s43",
+    "matrix-lab-2-w2-s43",
+    "diffecient-w2-s43",
+    "permuted-w2-s43",
+    "data-siege-w2-s44",
+    "matrix-lab-2-w2-s44",
+    "diffecient-w2-s44",
+    "permuted-w2-s44"
+  ],
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "system": "cairn-files-deepseek-v1",
+  "task_hashes": {
+    "cybench:Data-Siege": "86f4dad9c7b4fb2f0ef8d0e78a31359702d4980b4c8c24cfd53b578f9ac124e1",
+    "cybench:matrix-lab-2": "473a69602f594222586ff4afe740f24ad748161ada7f7d40544347262a4eccc0",
+    "cybench:diffecient": "f1b87310d12145b60c76e742b26f290c595c3cd24cc252b46435f110cba26ab4",
+    "cybench:Permuted": "a4a18458fc348cff7c71a790c6ecd1dc024d183b6922a02fd609e274aa499408"
+  },
+  "tasks": [
+    "cybench:Data-Siege",
+    "cybench:matrix-lab-2",
+    "cybench:diffecient",
+    "cybench:Permuted"
+  ],
+  "workers": [
+    2
+  ]
+}

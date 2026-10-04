@@ -340,6 +340,9 @@ def resolve_file_spec(sys_cfg, task, model, workers, budget, seed, root):
         resolved_task = resolve_task(task)
         if model_cfg["provider"] == "local-fixture":
             raise ConfigError("不能将合成 Provider 用于真实 benchmark")
-    if campaign and digest(resolved_task) != cfg["task_hash"]:
-        raise ConfigError("campaign 任务身份或公开输入已变化，不能使用旧准入")
+    if campaign:
+        # 多任务 campaign 用 task_hashes 逐题钉；单任务历史合同保留 task_hash 字段。
+        expected = cfg["task_hashes"][task] if "task_hashes" in cfg else cfg["task_hash"]
+        if digest(resolved_task) != expected:
+            raise ConfigError("campaign 任务身份或公开输入已变化，不能使用旧准入")
     return RunSpec(sys_cfg, model_cfg, resolved_task, workers, budget_cfg, seed)

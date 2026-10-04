@@ -11,7 +11,7 @@ import time
 
 from experiments.config import ROOT, CONFIG_ROOT, RunSpec, canonical_bytes, profile, resolve_chat_model
 from experiments.model_proxy.deepseek_bridge import ENDPOINT
-from experiments.model_proxy.deepseek_contract import software_identity, contract_identity, require_observed, CHECKS
+from experiments.model_proxy.deepseek_contract import CAMPAIGNS, software_identity, contract_identity, require_observed, CHECKS
 from experiments.model_proxy.server import provider_usage
 from experiments.protocol.io import write_artifact_bytes, write_json_atomic
 from experiments.runtime.file_run import FileRun, read_file, put_file
@@ -45,7 +45,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--env-file", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--campaign", action="store_true", help="使用第一轮正式 profile；仍只发送四个组件请求")
+    parser.add_argument("--campaign", choices=["round1", "round2"], help="使用正式 campaign profile；仍只发送四个组件请求")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     report = {"status": "BLOCKED", "endpoint": ENDPOINT, "software_sha256": software_identity(),
@@ -56,7 +56,7 @@ def main():
     fr = None
     try:
         tests = subprocess.run([sys.executable, "-m", "unittest", "experiments.tests.test_deepseek", "experiments.tests.test_deepseek_budget", "experiments.tests.test_c53",
-                                *(["experiments.tests.test_round1"] if args.campaign else []), "-v"],
+                                *([f"experiments.tests.test_{args.campaign}"] if args.campaign else []), "-v"],
             cwd=ROOT, capture_output=True)
         write_artifact_bytes(args.output / "controlled-tests.log", tests.stdout + tests.stderr)
         report["tests"] = {"returncode": tests.returncode,
@@ -65,15 +65,20 @@ def main():
         if tests.returncode:
             raise RuntimeError("受控测试未通过")
         if args.campaign:
-            report["observed_evidence"] = require_observed()
+            report["observed_evidence"] = require_observed(args.campaign)
         key = credential(args.env_file)
         if not key:
             raise RuntimeError("缺少 DeepSeek 认证配置")
         os.environ["EXPERIMENT_DEEPSEEK_API_KEY"] = key
+        if args.campaign:
+            campaign_cfg = profile("campaigns", CAMPAIGNS[args.campaign]["config"], CONFIG_ROOT)
+            model_alias, budget_alias = campaign_cfg["model"], campaign_cfg["budget"]
+        else:
+            model_alias, budget_alias = "deepseek-flash-c56", "c56-deepseek"
         spec = RunSpec(profile("systems", "cairn-files-deepseek-v1", CONFIG_ROOT),
-            resolve_chat_model("deepseek-flash-round1" if args.campaign else "deepseek-flash-c56", CONFIG_ROOT),
+            resolve_chat_model(model_alias, CONFIG_ROOT),
             resolve_task("fixture:deepseek-file"), 1,
-            profile("budgets", "round1-files-30m" if args.campaign else "c56-deepseek", CONFIG_ROOT), 42)
+            profile("budgets", budget_alias, CONFIG_ROOT), 42)
         report["admitted_profiles"] = {"system": spec.system, "model": spec.model, "budget": spec.budget}
         report["real_request_limit"] = 4
         scratch = args.output / "private-runtime"
@@ -164,7 +169,7 @@ with urllib.request.urlopen(r,timeout=65) as response:
             report["status"] = "PASSED"
         write_artifact_bytes(args.output / "report.json", canonical_bytes(report))
         if report["status"] == "PASSED":
-            pointer = ROOT / ("configs/experiments/admissions/deepseek-round1.json" if args.campaign
+            pointer = ROOT / (CAMPAIGNS[args.campaign]["pointer"] if args.campaign
                               else "configs/experiments/admissions/deepseek-c56.json")
             pointer.parent.mkdir(exist_ok=True)
             write_json_atomic(pointer, {"path": (args.output / "report.json").resolve().relative_to(ROOT).as_posix(),

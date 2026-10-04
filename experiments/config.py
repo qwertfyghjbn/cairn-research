@@ -287,32 +287,36 @@ def resolve_file_spec(sys_cfg, task, model, workers, budget, seed, root):
         positive_int(value, key)
     model_cfg = resolve_chat_model(model, root)
     cloud = sys_cfg.get("network_policy") == "deepseek-ipc-v1"
-    campaign = cloud and model == "deepseek-flash-round1"
+    campaign_alias = None
+    if cloud:
+        from experiments.model_proxy.deepseek_contract import CAMPAIGNS, campaign_for_model
+        campaign_alias = campaign_for_model(model)
+    campaign = campaign_alias is not None
     if cloud:
         from experiments.model_proxy.deepseek_bridge import ENDPOINT, MODEL
         if (model_cfg["provider"] != "deepseek" or model_cfg["model_id"] != MODEL
                 or model_cfg["proxy"]["upstream_url"] != ENDPOINT
                 or model_cfg["parameters"]["max_output_tokens"] > 2048
                 or model_cfg.get("metering", {}).get("input_token_upper_bound") != 1048576
-                or model_cfg["metering"].get("price_table") != ("deepseek-20261004-round1" if campaign else "deepseek-20261003")
+                or model_cfg["metering"].get("price_table") != (CAMPAIGNS[campaign_alias]["prices"] if campaign else "deepseek-20261003")
                 or model_cfg["metering"].get("output_limit_enforced") is not True):
             raise ConfigError("受限 DeepSeek 合同不匹配")
         from experiments.model_proxy.deepseek_contract import require_admission
         try:
-            require_admission(campaign=campaign)
+            require_admission(campaign=campaign_alias)
         except (OSError, ValueError, KeyError) as exc:
             raise ConfigError("DeepSeek smoke 需要当前软件的限定 admission") from exc
     elif "network_policy" in sys_cfg and (model_cfg["provider"] != "local-fixture" or not task.startswith("fixture:")):
         raise ConfigError("C5-1+C5-2 离线 profile 只允许人工文件与本地假 Provider；真实推理待 C5-3")
     budget_cfg = resolve_budget(budget, root, request_ledger=True, metered="metering" in model_cfg)
     if campaign:
-        cfg = profile("campaigns", "round1-files-v1", CONFIG_ROOT)
+        cfg = profile("campaigns", CAMPAIGNS[campaign_alias]["config"], CONFIG_ROOT)
         if (sys_cfg != profile("systems", cfg["system"], CONFIG_ROOT)
                 or model_cfg != resolve_chat_model(cfg["model"], CONFIG_ROOT)
                 or budget != cfg["budget"] or budget_cfg != profile("budgets", cfg["budget"], CONFIG_ROOT)
                 or workers not in cfg["workers"] or seed not in cfg["seeds"]
                 or task not in cfg["tasks"]):
-            raise ConfigError("第一轮只允许被冻结的系统/模型/任务/Worker/预算/seed 条件")
+            raise ConfigError("正式 campaign 只允许被冻结的系统/模型/任务/Worker/预算/seed 条件")
     if cloud and not campaign and (budget_cfg["llm_calls"] is None or budget_cfg["llm_calls"] > 8
                   or budget_cfg["wall_clock_seconds"] > 180 or budget_cfg["output_tokens"] is None
                   or budget_cfg["output_tokens"] > 16384
@@ -337,5 +341,5 @@ def resolve_file_spec(sys_cfg, task, model, workers, budget, seed, root):
         if model_cfg["provider"] == "local-fixture":
             raise ConfigError("不能将合成 Provider 用于真实 benchmark")
     if campaign and digest(resolved_task) != cfg["task_hash"]:
-        raise ConfigError("第一轮任务身份或公开输入已变化，不能使用旧准入")
+        raise ConfigError("campaign 任务身份或公开输入已变化，不能使用旧准入")
     return RunSpec(sys_cfg, model_cfg, resolved_task, workers, budget_cfg, seed)

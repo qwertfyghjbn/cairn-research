@@ -38,7 +38,7 @@ def main(argv=None) -> int:
                                       ["C5-1+C5-2 全离线；只允许人工文件与本地假 Provider", "真实推理待 C5-3，--allow-real-provider 不能绕过"] if "network_policy" in spec.system else
                                       ["C3+C4 已接通；真实 API 需要 --allow-real-provider"]) +
                                       (["当前软件身份的受限单/双 Worker 观测对照已通过；非全局 V0 等价", "不保证 provider seed"]
-                                       if spec.model.get("metering", {}).get("price_table") == "deepseek-20261004-round1" else
+                                       if spec.model.get("metering", {}).get("price_table") in ("deepseek-20261004-round1", "deepseek-stable") else
                                        ["尚未验收当前软件身份的 V0 observed 等价性", "不保证 provider seed"]) if file_task else
                                      ["人工 mock fixture，不代表真实能力", "seed 固定 Dispatcher 随机源，不能保证并发和 mock 子进程逐次复现"]),
                      "output": str(args.output) if args.output else str(ROOT / "runs" / "<new-run-id>")}

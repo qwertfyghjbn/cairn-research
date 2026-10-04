@@ -27,25 +27,56 @@ def software_identity():
 
 
 def contract_identity(campaign=False):
-    if campaign:
-        return hashlib.sha256(canonical_bytes(round1_contract())).hexdigest()
+    name = campaign_name(campaign)
+    if name:
+        return hashlib.sha256(canonical_bytes(campaign_contract(name))).hexdigest()
     values = {k + "/" + v: profile(k, v, CONFIG_ROOT) for k, v in (("systems", "cairn-files-deepseek-v1"),
         ("models", "deepseek-flash-c56"), ("models", "deepseek-flash-c56-fault"), ("networks", "deepseek-ipc-v1"), ("budgets", "c56-deepseek"), ("budgets", "c56-concurrent"), ("budgets", "c56-fault"))}
     return hashlib.sha256(canonical_bytes(values)).hexdigest()
 
 
-def round1_contract():
-    campaign = profile("campaigns", "round1-files-v1", CONFIG_ROOT)
+# 正式 campaign 注册表：model/配置/价格表/准入指针的对应关系是运行时识别的唯一来源。
+CAMPAIGNS = {
+    "round1": {"model": "deepseek-flash-round1", "config": "round1-files-v1",
+               "prices": "deepseek-20261004-round1",
+               "pointer": "configs/experiments/admissions/deepseek-round1.json"},
+    "round2": {"model": "deepseek-flash-round2", "config": "round2-files-v1",
+               "prices": "deepseek-stable",
+               "pointer": "configs/experiments/admissions/deepseek-round2.json"},
+}
+
+
+def campaign_name(campaign):
+    # 兼容历史布尔调用：True=round1；False/None/未知名走组件验收（c56）合同。
+    if campaign is True:
+        return "round1"
+    return campaign if campaign in CAMPAIGNS else None
+
+
+def campaign_for_model(model):
+    return next((name for name, spec in CAMPAIGNS.items() if spec["model"] == model), None)
+
+
+def campaign_for_price(alias):
+    return next((name for name, spec in CAMPAIGNS.items() if spec["prices"] == alias), None)
+
+
+def campaign_contract(name):
+    campaign = profile("campaigns", CAMPAIGNS[name]["config"], CONFIG_ROOT)
     values = {"campaign": campaign}
     for kind, alias in (("systems", campaign["system"]), ("models", campaign["model"]),
-                        ("budgets", campaign["budget"]), ("prices", "deepseek-20261004-round1"),
+                        ("budgets", campaign["budget"]), ("prices", CAMPAIGNS[name]["prices"]),
                         ("networks", "deepseek-ipc-v1")):
         values[kind + "/" + alias] = profile(kind, alias, CONFIG_ROOT)
     return values
 
 
-def require_observed():
-    cfg = profile("campaigns", "round1-files-v1", CONFIG_ROOT)
+def round1_contract():
+    return campaign_contract("round1")
+
+
+def require_observed(campaign="round1"):
+    cfg = profile("campaigns", CAMPAIGNS[campaign_name(campaign) or "round1"]["config"], CONFIG_ROOT)
     path = ROOT / cfg["observed_evidence"]["path"]
     if not path.resolve().is_relative_to((ROOT / "smoke-results").resolve()):
         raise ValueError("观测证据目录越界")
@@ -62,7 +93,8 @@ def require_observed():
 
 
 def require_admission(campaign=False):
-    pointer = ROOT / ("configs/experiments/admissions/deepseek-round1.json" if campaign
+    name = campaign_name(campaign)
+    pointer = ROOT / (CAMPAIGNS[name]["pointer"] if name
                       else "configs/experiments/admissions/deepseek-c56.json")
     value = json.loads(pointer.read_bytes())
     path = ROOT / value["path"]
@@ -72,13 +104,13 @@ def require_admission(campaign=False):
     row = json.loads(raw)
     if (hashlib.sha256(raw).hexdigest() != value["sha256"] or row["status"] != "PASSED"
             or row["software_sha256"] != software_identity() or row["endpoint"] != "https://api.deepseek.com/chat/completions"
-            or row["contract_sha256"] != contract_identity(campaign)
+            or row["contract_sha256"] != contract_identity(name)
             or set(row["checks"]) != CHECKS or not all(v is True for v in row["checks"].values())):
         raise ValueError("DeepSeek 限定 admission 未通过或软件已变化")
-    if campaign:
-        require_observed()
+    if name:
+        require_observed(name)
         # 已归档的官方页面 bytes 必须与被冻结的合同一致。
-        cfg = round1_contract()["campaign"]
+        cfg = campaign_contract(name)["campaign"]
         source = ROOT / cfg["official_docs"]["path"]
         if not source.resolve().is_relative_to((ROOT / "smoke-results").resolve()):
             raise ValueError("官方合同证据目录越界")

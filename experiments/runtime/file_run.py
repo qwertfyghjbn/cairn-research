@@ -204,10 +204,10 @@ class FileRun:
             self.lease_thread.start()
         self.writer.artifact("gateway-code.json", canonical_bytes(identity))
         if self.cloud:
-            from experiments.model_proxy.deepseek_contract import require_admission
+            from experiments.model_proxy.deepseek_contract import campaign_for_price, require_admission
             # 组件验收本身使用独立入口；正式运行不能通过手工 RunSpec 绕过。
             if not getattr(self, "component_admission", False):
-                require_admission(campaign=self.spec.model["metering"].get("price_table") == "deepseek-20261004-round1")
+                require_admission(campaign=campaign_for_price(self.spec.model["metering"].get("price_table")))
             from experiments.model_proxy.deepseek_bridge import DeepSeekBridge
             self.bridge = DeepSeekBridge(gateway, self.upstream_key, call_limit=self.spec.budget["llm_calls"],
                 maximum=self.spec.model["parameters"]["max_output_tokens"],

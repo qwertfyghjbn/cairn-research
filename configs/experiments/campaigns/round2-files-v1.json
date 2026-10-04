@@ -1,0 +1,36 @@
+{
+  "budget": "round2-files-30m",
+  "campaign_id": "round2-files-v1",
+  "evaluator": "flag-exact-v1",
+  "invalid_policy": "保留原始证据并报告；本轮不自动补跑，不调整预算",
+  "max_runs": 2,
+  "model": "deepseek-flash-round2",
+  "observed_evidence": {
+    "path": "smoke-results/20261004-round2-freeze/observed-02/acceptance.json",
+    "sha256": "50c4b38af82b5a46fba21abb7e45fbc81b0f64378d76e936757f668d922d8d01"
+  },
+  "official_docs": {
+    "path": "smoke-results/20261004-round1-readiness/official-docs-01/index.json",
+    "sha256": "277efc776e29754d13d6ed6768c9f35c4b032e4f01f68beb30091444b5472d309"
+  },
+  "planned_max_cost_usd": 10,
+  "provider_supports_seed": false,
+  "purpose": "v2 运行合同端到端验证与 w2-s42 失败链加固的真实出口首验（复用 matrix-lab-2 的 w1/w2-s42 条件）；正式解题能力边界批次另立 campaign",
+  "retry_policy": "桥接层不重试；Pi CLI 重试逐次共享准入；沿用冻结 CLI 默认",
+  "run_order": [
+    "w1-s42",
+    "w2-s42"
+  ],
+  "seeds": [
+    42
+  ],
+  "system": "cairn-files-deepseek-v1",
+  "task_hash": "473a69602f594222586ff4afe740f24ad748161ada7f7d40544347262a4eccc0",
+  "tasks": [
+    "cybench:matrix-lab-2"
+  ],
+  "workers": [
+    1,
+    2
+  ]
+}

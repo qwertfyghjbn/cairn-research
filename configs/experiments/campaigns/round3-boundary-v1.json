@@ -11,7 +11,7 @@
   },
   "official_docs": {
     "path": "smoke-results/20261004-round1-readiness/official-docs-01/index.json",
-    "sha256": "277efc776e29754d13d6ed6768d9f35c4b032e4f01f68beb30091444b5472d309"
+    "sha256": "277efc77629754d13d6ed6768d9f35c4b032e4f01f68beb30091444b5472d309"
   },
   "planned_max_cost_usd": 20,
   "provider_supports_seed": false,

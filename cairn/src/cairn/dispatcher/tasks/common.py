@@ -11,6 +11,7 @@ from cairn.dispatcher.runtime.cancellation import TaskCancellation
 from cairn.dispatcher.runtime.containers import ContainerManager
 from cairn.dispatcher.runtime.heartbeat import HeartbeatLease
 from cairn.dispatcher.runtime.process import ProcessResult
+from cairn.dispatcher.workers.failures import FAILURE_CLASS_NO_MODEL_OUTPUT, ModelOutputError
 
 PROCESS_COMMUNICATE_GRACE_SECONDS = 15
 LOG_PREVIEW_LIMIT = 1200
@@ -22,6 +23,18 @@ LOG = logging.getLogger(__name__)
 class ConcludeWriteResult:
     status: str
     fact_id: str | None = None
+
+
+def extract_model_output(driver, stdout: str, stderr: str) -> str:
+    """adapter→parser 边界：只允许真实的模型文本进入 JSON parser。
+
+    driver 在无模型输出时抛 ModelOutputError；对仍返回空文本的驱动
+    （stdout 即模型输出的 mock 类）在此兜底为同一类型化错误。
+    """
+    text = driver.extract_response_text(stdout, stderr)
+    if text is None or not text.strip():
+        raise ModelOutputError(FAILURE_CLASS_NO_MODEL_OUTPUT, "adapter returned empty model output")
+    return text
 
 
 def preview(text: str, limit: int = LOG_PREVIEW_LIMIT) -> str:

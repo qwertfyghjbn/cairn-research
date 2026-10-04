@@ -19,11 +19,13 @@ from cairn.dispatcher.tasks.common import (
     best_effort_release_reason,
     cancel_reason,
     did_timeout,
+    extract_model_output,
     preview,
     run_worker_process,
     task_healthcheck_enabled,
     write_graph_snapshot_reference,
 )
+from cairn.dispatcher.workers.failures import ModelOutputError
 from cairn.dispatcher.workers.registry import get_driver
 from cairn.server.models import ProjectDetail
 
@@ -174,14 +176,27 @@ def run_reason_task(
             )
             return "failed"
         try:
-            model_output = driver.extract_response_text(result.stdout, result.stderr)
+            model_output = extract_model_output(driver, result.stdout, result.stderr)
             payload = parse_json_output(model_output)
             kind, data = validate_reason_payload(
                 payload, open_intents_empty=not open_intents, max_intents=config.tasks.reason.max_intents,
             )
+        except ModelOutputError as exc:
+            LOG.warning(
+                "reason produced no model output project=%s worker=%s failure_class=%s detail=%s execute_ms=%s total_ms=%s stdout_preview=%s stderr_preview=%s",
+                project.project.id,
+                worker.name,
+                exc.failure_class,
+                exc.detail,
+                execute_ms,
+                total_ms,
+                preview(result.stdout),
+                preview(result.stderr),
+            )
+            return f"failed:{exc.failure_class}"
         except Exception as exc:
             LOG.warning(
-                "reason parse failed project=%s worker=%s error=%s execute_ms=%s total_ms=%s stdout_preview=%s stderr_preview=%s",
+                "reason parse failed project=%s worker=%s failure_class=contract_invalid error=%s execute_ms=%s total_ms=%s stdout_preview=%s stderr_preview=%s",
                 project.project.id,
                 worker.name,
                 exc,

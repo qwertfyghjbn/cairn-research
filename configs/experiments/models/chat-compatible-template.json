@@ -1,0 +1,13 @@
+{
+  "provider": "configured-chat-provider",
+  "model_id": "REPLACE_WITH_PINNED_MODEL_ID",
+  "model_version": null,
+  "endpoint_type": "chat-completions",
+  "provider_supports_seed": false,
+  "parameters": {"max_output_tokens": 4096},
+  "proxy": {
+    "upstream_url": "https://provider.invalid/v1/chat/completions",
+    "credential_env": "EXPERIMENT_PROVIDER_API_KEY",
+    "request_timeout_seconds": 60
+  }
+}

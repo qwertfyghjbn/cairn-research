@@ -44,11 +44,30 @@ runs/<run_id>/
 1. `run_id` 必须在目录创建前确定，在全部顶层记录中一致。
 2. 已发布的 run 目录不得就地改写；补算指标应写新 `metric_set_version` 或新分析产物。
 3. `events.jsonl` 和 `artifacts/index.jsonl` 仅追加，每行一个 UTF-8 JSON 对象，不允许空行。
-4. JSON 文件使用临时文件写完、`fsync` 后原子 rename。事件行必须在一次写调用中完整追加。
+4. JSON 文件使用临时文件写完、`fsync` 后原子 rename。事件使用长期单写入者缓冲追加，整行顺序不变，按数量或时间 flush/checkpoint fsync，final drain 强制 flush/fsync/close。详见 [Runner I/O 优化](RUNNER_FINALIZATION_IO_OPTIMIZATION.md)。
 5. 运行中断也要保留目录，设置 `run_state=interrupted`，并用已有事件生成结果和快照。
 6. Artifact 只能使用 run 目录下 `artifacts/` 开头的 POSIX 相对路径；禁止绝对路径和 `..`。
 
 完整合法样例见 [`examples/run-v1/complete/`](../../examples/run-v1/complete/)。
+
+### 2.1 跨平台字节约定
+
+生产事件流和 JSON 文档统一使用无 BOM 的 UTF-8，行尾使用 LF。文本必须先编码为字节，再通过
+二进制模式写入，避免 Windows 文本模式将 LF 转换为 CRLF。事件流的 SHA-256 始终针对实际
+原始文件；验证时不得先解码或统一换行再计算哈希。
+
+标准库写入工具位于 `experiments/protocol/io.py`：高频日志使用 `AppendJsonlWriter`，
+调用方负责连续序号和单写入者协调；`append_jsonl` 只用于低频恢复 journal 的同步持久检查点。`write_json_atomic`
+用于尚未发布的 run 文档，写入临时文件并 fsync 后原子替换。
+
+Artifact 使用 `write_artifact_bytes` 新建，保留输入的所有字节，包括原有 CRLF 和二进制内容，
+并返回写入长度和写入阶段计算的 SHA-256，供索引记录使用。它拒绝覆盖已有文件和不完整写入。
+已有文件可使用 `measure_file` 测量；复制或传输使用二进制方式。默认 fast 验证大小/结构，显式 full 才重新读取所有 artifact 校验 hash；两种模式不混同。
+
+仓库 `.gitattributes` 将普通文本统一以 LF 检出，对 `examples/run-v1/` 和 `runs/` 禁用换行转换。
+这些运行数据不得通过编辑器自动格式化。`.editorconfig` 只约束普通文档和源码，不用于修复
+已记录哈希的产物。历史文件出现字节差异时，应恢复可信原始字节，或按数据迁移规则另写新目录；
+不得重新填写哈希来掩盖原文件的变化。
 
 ## 3. 通用类型
 
@@ -225,12 +244,26 @@ Flag 本身可能是评测秘密。事件和 `result.json` 应优先记录 submi
 python -m experiments.protocol.validate runs/<run_id>
 ```
 
+该命令应作为每次实验运行后的固定门禁：退出码为 0 才能将 run 标记为协议有效。失败时保留
+原始目录和错误信息，不自动修复哈希。正常校验由脚本执行，无需 agent 逐次重新解释数据。
+
+跨平台回归测试与示例预检命令：
+
+```bash
+python -m experiments.protocol.validate examples/run-v1/complete
+python -m unittest discover -s experiments/protocol/tests -v
+```
+
+`.github/workflows/byte-integrity.yml` 在 Windows 和 Linux 上执行这些检查，包括强制启用
+`core.autocrlf=true` 的临时检出、CRLF 篡改拒绝测试及本地写入字节检查。它不启动实验或容器。
+
 验证器不需要第三方依赖，检查：
 
 - 六份 Schema 的字段和类型约束；
 - 顶层 `run_id`、task、system 和 evaluator 版本一致性；
 - event ID、连续 sequence、因果引用和单调时间；
 - Artifact 路径安全、文件存在性、大小和哈希；
+- 默认 fast 检查 Artifact 的结构/实际大小，不重算 artifact hash；显式 `--mode full` 才逐字节取证复核。v2 流片段按照 extent 检查，同大小篡改仅 full 检出；
 - result 状态组合与终止原因；
 - Metrics 的事件哈希和可重算计数；
 - 图 ID 与边引用；
@@ -243,6 +276,10 @@ python -m experiments.protocol.validate examples/run-v1/complete
 ```
 
 退出码 `0` 表示通过，`1` 表示至少一项协议错误。
+
+### 12.1 新 runner 的 run-v2
+
+2026-10-04 起的新 runner 使用 `schema_version=2.0`、`schemas/run-v2/`，历史 v1 Schema 和示例不改写。验证器从 manifest 自动选择版本。v2 的 artifact record 可以带 `offset/length`，此时 size/hash 描述物理流中的逻辑片段；`artifacts/streams.json` 描述整流，`writer-finalized.json` 证明 writer 已关闭。离线工具使用 `read_artifact_bytes` 读取片段，不能把共享 relative_path 的整文件当成某一片段。详见 [优化报告](RUNNER_FINALIZATION_IO_OPTIMIZATION.md)。
 
 ## 13. M3 完成标准
 

@@ -1,0 +1,11 @@
+{
+  "version": "deepseek-ipc-v1",
+  "network_mode": "none",
+  "transport": "unix-http",
+  "socket_path": "/run/cairn-ipc/model.sock",
+  "worker_mount": "ro",
+  "provider": "deepseek",
+  "hosted_tools": false,
+  "endpoint": "https://api.deepseek.com/chat/completions",
+  "egress_owner": "research-process"
+}

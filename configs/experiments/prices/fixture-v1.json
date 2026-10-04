@@ -1,0 +1,7 @@
+{
+  "version": "fixture-flat-v1",
+  "model_id": "fixture-model",
+  "currency": "USD",
+  "input_usd_per_million": "1",
+  "output_usd_per_million": "2"
+}

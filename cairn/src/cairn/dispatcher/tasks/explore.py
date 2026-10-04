@@ -14,6 +14,7 @@ from cairn.dispatcher.tasks.common import (
     best_effort_release,
     cancel_reason,
     did_timeout,
+    extract_model_output,
     project_allows_conclude_fallback,
     preview,
     run_worker_process,
@@ -21,6 +22,7 @@ from cairn.dispatcher.tasks.common import (
     write_conclude_result,
     write_graph_snapshot_reference,
 )
+from cairn.dispatcher.workers.failures import ModelOutputError
 from cairn.dispatcher.workers.registry import get_driver
 from cairn.server.models import Intent, ProjectDetail
 
@@ -141,12 +143,28 @@ def run_explore_task(
             return "failed"
         if not did_timeout(first) and first.returncode == 0:
             try:
-                model_output = driver.extract_response_text(first.stdout, first.stderr)
+                model_output = extract_model_output(driver, first.stdout, first.stderr)
                 payload = parse_json_output(model_output)
                 kind, description = validate_explore_payload(payload)
+            except ModelOutputError as exc:
+                # 无模型输出不是格式错误：不进 parser、不触发 conclude fallback。
+                LOG.warning(
+                    "explore produced no model output project=%s intent=%s worker=%s failure_class=%s detail=%s execute_ms=%s total_ms=%s stdout_preview=%s stderr_preview=%s",
+                    project.project.id,
+                    intent.id,
+                    worker.name,
+                    exc.failure_class,
+                    exc.detail,
+                    execute_ms,
+                    int((time.perf_counter() - task_started) * 1000),
+                    preview(first.stdout),
+                    preview(first.stderr),
+                )
+                best_effort_release(client, project.project.id, intent.id, worker.name)
+                return f"failed:{exc.failure_class}"
             except Exception as exc:
                 LOG.warning(
-                    "explore parse failed project=%s intent=%s worker=%s error=%s execute_ms=%s total_ms=%s stdout_preview=%s stderr_preview=%s",
+                    "explore parse failed project=%s intent=%s worker=%s failure_class=contract_invalid error=%s execute_ms=%s total_ms=%s stdout_preview=%s stderr_preview=%s",
                     project.project.id,
                     intent.id,
                     worker.name,
@@ -346,12 +364,26 @@ def _try_conclude_fallback(
         best_effort_release(client, project_id, intent.id, worker.name)
         return "failed"
     try:
-        model_output = driver.extract_response_text(result.stdout, result.stderr)
+        model_output = extract_model_output(driver, result.stdout, result.stderr)
         payload = parse_json_output(model_output)
         kind, description = validate_explore_payload(payload)
+    except ModelOutputError as exc:
+        LOG.warning(
+            "explore conclude produced no model output project=%s intent=%s worker=%s failure_class=%s detail=%s conclude_ms=%s stdout_preview=%s stderr_preview=%s",
+            project_id,
+            intent.id,
+            worker.name,
+            exc.failure_class,
+            exc.detail,
+            conclude_ms,
+            preview(result.stdout),
+            preview(result.stderr),
+        )
+        best_effort_release(client, project_id, intent.id, worker.name)
+        return f"failed:{exc.failure_class}"
     except Exception as exc:
         LOG.warning(
-            "conclude parse failed project=%s intent=%s worker=%s error=%s conclude_ms=%s stdout_preview=%s stderr_preview=%s",
+            "explore conclude parse failed project=%s intent=%s worker=%s failure_class=contract_invalid error=%s conclude_ms=%s stdout_preview=%s stderr_preview=%s",
             project_id,
             intent.id,
             worker.name,

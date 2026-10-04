@@ -3,6 +3,25 @@ from __future__ import annotations
 from typing import Any
 
 from cairn.dispatcher.output_parser import extract_json_object
+from cairn.dispatcher.workers.failures import FAILURE_CLASS_CONTRACT_INVALID
+
+
+class ContractViolation(ValueError):
+    """模型确实输出了文本，但违反了当前阶段的 JSON 契约。
+
+    继承 ValueError 以兼容既有 except 路径；消息必须以 "contract_invalid:" 开头，
+    与"无模型输出"（ModelOutputError）在日志中可区分。
+    """
+
+    failure_class = FAILURE_CLASS_CONTRACT_INVALID
+
+
+def _violation(reason: str) -> ContractViolation:
+    return ContractViolation(f"contract_invalid: {reason}")
+
+
+def _describe_shape(payload: dict[str, Any]) -> str:
+    return "{" + ", ".join(sorted(payload)) + "}" if isinstance(payload, dict) else repr(payload)
 
 
 def parse_json_output(stdout: str) -> dict[str, Any]:
@@ -16,8 +35,10 @@ def _unwrap_wrapped_payload(payload: dict[str, Any]) -> tuple[bool | None, dict[
     if accepted is True:
         data = payload.get("data")
         if not isinstance(data, dict):
-            raise ValueError("data must be an object")
+            raise _violation("accepted wrapper requires a data object")
         return True, data
+    if accepted is not None:
+        raise _violation(f"accepted must be a boolean, got {accepted!r}")
     return None, None
 
 
@@ -67,10 +88,13 @@ def validate_reason_payload(
         return "rejected", None
     if accepted is None:
         if not _looks_like_reason_data(payload):
-            raise ValueError("accepted must be true or false")
+            raise _violation(
+                f"reason payload shape {_describe_shape(payload)} does not match contract "
+                "(expected accepted boolean wrapper or bare complete/intents payload)"
+            )
         data = payload
     if not isinstance(data, dict):
-        raise ValueError("accepted must be true or false")
+        raise _violation("reason data must be an object")
     complete = data.get("complete")
     intents = data.get("intents")
     # backward compat: accept singular "intent" key from LLMs
@@ -80,24 +104,24 @@ def validate_reason_payload(
             intents = [singular]
     if complete is not None:
         if intents is not None:
-            raise ValueError("complete and intents cannot coexist")
+            raise _violation("complete and intents cannot coexist")
         if not isinstance(complete, dict) or "from" not in complete or "description" not in complete:
-            raise ValueError("invalid complete payload")
+            raise _violation("invalid complete payload")
         return "complete", complete
     if intents is not None:
         if not isinstance(intents, list):
-            raise ValueError("intents must be an array")
+            raise _violation("intents must be an array")
         for i, intent in enumerate(intents):
             if not isinstance(intent, dict) or "from" not in intent or "description" not in intent:
-                raise ValueError(f"invalid intent at index {i}")
+                raise _violation(f"invalid intent at index {i}")
         if not intents and open_intents_empty:
-            raise ValueError("intents must not be empty when open_intents is empty")
+            raise _violation("intents must not be empty when open_intents is empty")
         intents = intents[:max_intents]
         if not intents:
             return "noop", None
         return "intents", intents
     if open_intents_empty:
-        raise ValueError("intents is required when open_intents is empty")
+        raise _violation("intents is required when open_intents is empty")
     return "noop", None
 
 
@@ -107,27 +131,30 @@ def validate_bootstrap_execute_payload(payload: dict[str, Any]) -> tuple[str, di
         return "rejected", None
     if accepted is None:
         if not _looks_like_bootstrap_execute_data(payload):
-            raise ValueError("accepted must be true or false")
+            raise _violation(
+                f"bootstrap payload shape {_describe_shape(payload)} does not match contract "
+                "(expected accepted boolean wrapper or bare fact+complete payload)"
+            )
         data = payload
     if not isinstance(data, dict):
-        raise ValueError("accepted must be true or false")
+        raise _violation("bootstrap data must be an object")
 
     fact = data.get("fact")
     if not isinstance(fact, dict):
-        raise ValueError("fact is required")
+        raise _violation("fact is required")
     fact_description = fact.get("description")
     if not isinstance(fact_description, str) or not fact_description.strip():
-        raise ValueError("fact.description is required")
+        raise _violation("fact.description is required")
 
     result = {"fact_description": fact_description.strip()}
     complete = data.get("complete")
     if complete is None:
-        raise ValueError("complete is required")
+        raise _violation("complete is required")
     if not isinstance(complete, dict):
-        raise ValueError("complete must be an object")
+        raise _violation("complete must be an object")
     complete_description = complete.get("description")
     if not isinstance(complete_description, str) or not complete_description.strip():
-        raise ValueError("complete.description is required")
+        raise _violation("complete.description is required")
     result["complete_description"] = complete_description.strip()
     return "complete", result
 
@@ -138,19 +165,22 @@ def validate_bootstrap_conclude_payload(payload: dict[str, Any]) -> tuple[str, s
         return "rejected", None
     if accepted is None:
         if not _looks_like_bootstrap_conclude_data(payload):
-            raise ValueError("accepted must be true or false")
+            raise _violation(
+                f"conclude payload shape {_describe_shape(payload)} does not match contract "
+                "(expected accepted boolean wrapper or bare fact payload)"
+            )
         data = payload
     if not isinstance(data, dict):
-        raise ValueError("accepted must be true or false")
+        raise _violation("conclude data must be an object")
     extra_keys = set(data) - {"fact", "complete"}
     if extra_keys:
-        raise ValueError("unexpected keys in conclude payload")
+        raise _violation(f"unexpected keys in conclude payload: {sorted(extra_keys)}")
     fact = data.get("fact")
     if not isinstance(fact, dict):
-        raise ValueError("fact is required")
+        raise _violation("fact is required")
     fact_description = fact.get("description")
     if not isinstance(fact_description, str) or not fact_description.strip():
-        raise ValueError("fact.description is required")
+        raise _violation("fact.description is required")
     return "fact", fact_description.strip()
 
 
@@ -160,11 +190,14 @@ def validate_explore_payload(payload: dict[str, Any]) -> tuple[str, str | None]:
         return "rejected", None
     if accepted is None:
         if not _looks_like_explore_data(payload):
-            raise ValueError("accepted must be true or false")
+            raise _violation(
+                f"explore payload shape {_describe_shape(payload)} does not match contract "
+                "(expected accepted boolean wrapper or bare description payload)"
+            )
         data = payload
     if not isinstance(data, dict):
-        raise ValueError("accepted must be true or false")
+        raise _violation("explore data must be an object")
     description = data.get("description")
     if not isinstance(description, str) or not description.strip():
-        raise ValueError("description is required")
+        raise _violation("description is required")
     return "fact", description.strip()

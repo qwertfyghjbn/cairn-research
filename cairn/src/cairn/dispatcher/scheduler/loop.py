@@ -17,6 +17,7 @@ from cairn.dispatcher.runtime.cancellation import TaskCancellation
 from cairn.dispatcher.runtime.containers import ContainerManager
 from cairn.dispatcher.runtime.local_backend import LocalBackend
 from cairn.dispatcher.runtime.startup_healthcheck import format_failure_summary, run_startup_healthchecks
+from cairn.dispatcher.scheduler.failure_policy import FailurePolicy, outcome_failure_class
 from cairn.dispatcher.scheduler.worker_select import choose_worker
 from cairn.dispatcher.workers.registry import get_driver
 from cairn.dispatcher.tasks.bootstrap import run_bootstrap_task
@@ -58,6 +59,8 @@ class DispatcherLoop:
         self.runtime_project_ids: set[str] = set()
         self.worker_unhealthy_until: dict[str, float] = {}
         self.worker_rejected_until: dict[tuple[str, str, str], float] = {}
+        self.hard_budget_exhausted_projects: set[str] = set()
+        self.failure_policy = FailurePolicy()
         self._log_state: dict[str, tuple[int, str, tuple[object, ...]]] = {}
         self._cleanup_pending: set[str] = set()
         self._inactive_cleanup_done: dict[str, str] = {}
@@ -253,6 +256,17 @@ class DispatcherLoop:
 
     def _try_dispatch_project(self, summary: ProjectSummary) -> bool:
         skip_scope = f"project:{summary.id}:skip"
+        if summary.id in self.hard_budget_exhausted_projects:
+            # 网关预算账本已永久耗尽（预留制确定性拒绝）：任何模型请求都会被
+            # 429 拒绝，重新 claim/bootstrap 只是空转放大（w2-s42：20 轮零产出）。
+            # runner 会以 budget_exhausted 终态收敛该 run。
+            self._log_changed(
+                f"{skip_scope}:budget_exhausted",
+                logging.INFO,
+                "skip project=%s because hard budget is permanently exhausted terminal_reason=hard_budget_exhausted",
+                summary.id,
+            )
+            return False
         container_name = self.container_manager.container_name(summary.id)
         if container_name in self._cleanup_pending:
             self._log_changed(
@@ -288,20 +302,42 @@ class DispatcherLoop:
                 return False
             if self._project_requires_bootstrap(project):
                 return self._dispatch_initial_project(project)
+            blocked = self._circuit_blocked((summary.id, "reason", None))
+            if blocked is not None:
+                self._log_circuit_skip(
+                    f"project:{summary.id}:reason", summary.id, None, blocked[0], blocked[1]
+                )
+                return False
             export_yaml = self.client.export_project(summary.id)
             return self._dispatch_reason(project, export_yaml, "initial")
         if project.project.reason is None:
             reason_trigger = self._reason_trigger(project)
             if reason_trigger is not None:
+                blocked = self._circuit_blocked((summary.id, "reason", None))
+                if blocked is not None:
+                    self._log_circuit_skip(
+                        f"project:{summary.id}:reason", summary.id, None, blocked[0], blocked[1]
+                    )
+                    return False
                 export_yaml = self.client.export_project(summary.id)
                 return self._dispatch_reason(project, export_yaml, reason_trigger)
         running_intent_ids = self._project_running_explore_intents(summary.id)
+        blocked_intent_ids: set[str] = set()
+        for intent in project.intents:
+            if intent.to is None and intent.worker is None and not self._is_bootstrap_intent(intent):
+                blocked = self._circuit_blocked((summary.id, "explore", intent.id))
+                if blocked is not None:
+                    blocked_intent_ids.add(intent.id)
+                    self._log_circuit_skip(
+                        f"project:{summary.id}:explore", summary.id, intent.id, blocked[0], blocked[1]
+                    )
         unclaimed_intents = [
             intent
             for intent in project.intents
             if intent.to is None
             and intent.worker is None
             and intent.id not in running_intent_ids
+            and intent.id not in blocked_intent_ids
             and not self._is_bootstrap_intent(intent)
         ]
         if running_intent_ids and not unclaimed_intents:
@@ -337,12 +373,55 @@ class DispatcherLoop:
         )
         return False
 
+    def _circuit_blocked(self, key: tuple[str, str, str | None]) -> tuple[str, dict] | None:
+        """该调度键是否被熔断/退避阻止；返回 (原因, circuit 描述) 或 None。"""
+        circuit = self.failure_policy.blocked_circuit(key)
+        if circuit is not None:
+            return "circuit_open", {
+                "failure_class": circuit.failure_class,
+                "retry_count": circuit.consecutive_failures,
+                "retry_limit": self.failure_policy.retry_limit(circuit.failure_class),
+                "terminal_reason": f"circuit_open:{circuit.failure_class}",
+            }
+        backoff = self.failure_policy.in_backoff(key)
+        if backoff is not None:
+            return "backoff", {
+                "failure_class": backoff.failure_class,
+                "retry_count": backoff.consecutive_failures,
+                "retry_limit": self.failure_policy.retry_limit(backoff.failure_class),
+                "backoff": max(0.0, backoff.backoff_until - time.time()),
+            }
+        return None
+
+    def _log_circuit_skip(self, scope: str, project_id: str, intent_id: str | None, reason: str, info: dict) -> None:
+        self._log_changed(
+            f"{scope}:failure_circuit",
+            logging.INFO,
+            "skip dispatch project=%s intent=%s because=%s failure_class=%s retry_count=%s "
+            "retry_limit=%s backoff=%s terminal_reason=%s circuit_opened=%s",
+            project_id,
+            intent_id,
+            reason,
+            info.get("failure_class"),
+            info.get("retry_count"),
+            info.get("retry_limit"),
+            info.get("backoff"),
+            info.get("terminal_reason"),
+            reason == "circuit_open",
+        )
+
     def _dispatch_initial_project(self, project: ProjectDetail) -> bool:
         intent = self._get_bootstrap_intent(project)
         if intent is None:
             intent = self._create_bootstrap_intent(project.project.id)
             if intent is None:
                 return False
+        blocked = self._circuit_blocked((project.project.id, "bootstrap", intent.id))
+        if blocked is not None:
+            self._log_circuit_skip(
+                f"project:{project.project.id}", project.project.id, intent.id, blocked[0], blocked[1]
+            )
+            return False
         if self._project_has_running_bootstrap(project.project.id):
             self._log_changed(
                 f"project:{project.project.id}:skip:bootstrap_running",
@@ -723,6 +802,34 @@ class DispatcherLoop:
             task = self.futures.pop(future)
             try:
                 outcome = future.result()
+                failure_class = outcome_failure_class(outcome)
+                circuit_key = (task.project_id, task.task_type, task.intent_id)
+                if failure_class == "budget_exhausted":
+                    # 项目级永久停派（stage-2 语义：runner 将以 budget_exhausted 终态收敛）。
+                    self.hard_budget_exhausted_projects.add(task.project_id)
+                if outcome == "success":
+                    self.failure_policy.record_success(circuit_key)
+                elif outcome not in ("cancelled", "unhealthy", "rejected"):
+                    # unhealthy/rejected 已有 worker 级冷却/拉黑机制（含 failover 语义），
+                    # 不计入 intent 级熔断；熔断只跟踪真实任务失败。
+                    event = self.failure_policy.record_failure(circuit_key, failure_class, task.worker_name)
+                    LOG.warning(
+                        "task failure recorded project=%s task=%s intent=%s worker=%s outcome=%s "
+                        "failure_class=%s retry_count=%s retry_limit=%s backoff=%.1fs "
+                        "circuit_opened=%s terminal_reason=%s worker_switch=%s",
+                        task.project_id,
+                        task.task_type,
+                        task.intent_id,
+                        task.worker_name,
+                        outcome,
+                        event["failure_class"],
+                        event["retry_count"],
+                        event["retry_limit"],
+                        event["backoff"],
+                        event["circuit_opened"],
+                        event["terminal_reason"],
+                        event["worker_switch"],
+                    )
                 if outcome == "cancelled":
                     LOG.info(
                         "task cancelled project=%s task=%s worker=%s",
@@ -732,11 +839,12 @@ class DispatcherLoop:
                     )
                 elif outcome != "success":
                     LOG.warning(
-                        "task finished project=%s task=%s worker=%s outcome=%s",
+                        "task finished project=%s task=%s worker=%s outcome=%s failure_class=%s",
                         task.project_id,
                         task.task_type,
                         task.worker_name,
                         outcome,
+                        failure_class or "none",
                     )
                 self._clear_project_log_state(task.project_id)
                 if outcome == "unhealthy":

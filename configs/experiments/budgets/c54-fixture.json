@@ -1,0 +1,8 @@
+{
+  "wall_clock_seconds": 60,
+  "llm_calls": 24,
+  "input_tokens": 196608,
+  "output_tokens": 1572864,
+  "cost_usd": 4,
+  "price_table_version": "fixture-flat-v1"
+}

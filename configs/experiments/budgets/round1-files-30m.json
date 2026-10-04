@@ -1,0 +1,8 @@
+{
+  "price_table_version": "deepseek-official-20261004-round1-v1",
+  "llm_calls": 128,
+  "input_tokens": 16777216,
+  "cost_usd": 5,
+  "wall_clock_seconds": 1800,
+  "output_tokens": 262144
+}

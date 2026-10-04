@@ -51,6 +51,14 @@ class WorkerDriver(abc.ABC):
         return session
 
     def extract_response_text(self, stdout: str, stderr: str) -> str:
+        """提取模型真实输出的文本。
+
+        契约：返回值只能是模型产生的文本。当 worker 证据表明模型没有输出
+        （上游错误、空 content、无 assistant 消息）时必须抛 ModelOutputError，
+        不得把进程 stdout/transcript 当作模型文本返回。默认实现服务于
+        直接把 stdout 当模型输出的驱动（mock 等）；此类驱动的 stdout
+        约定即模型输出。
+        """
         return stdout
 
 

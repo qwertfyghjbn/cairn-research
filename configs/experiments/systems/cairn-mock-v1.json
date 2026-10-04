@@ -1,0 +1,16 @@
+{
+  "system_version": "cairn-mock-v1",
+  "baseline_id": "cairn-main-8e7e0ea",
+  "contract_version": 1,
+  "execution": "local",
+  "prompt_group": "mock",
+  "worker_type": "mock",
+  "interval": 1,
+  "timeouts": {
+    "bootstrap_seconds": 10,
+    "bootstrap_conclude_seconds": 3,
+    "reason_seconds": 10,
+    "explore_seconds": 10,
+    "explore_conclude_seconds": 3
+  }
+}

@@ -172,13 +172,14 @@ def test_local_common_env_reaches_worker_subprocess(tmp_path: Path, monkeypatch)
     assert result.stdout == f"{proxy}|{proxy}|{proxy}"
 
 
-def test_local_backend_write_text_file_writes_to_host(tmp_path: Path) -> None:
+@pytest.mark.parametrize("content", ["facts: []\n", "中文说明\n", "原始\r\n内容\n"])
+def test_local_backend_write_text_file_writes_to_host(tmp_path: Path, content: str) -> None:
     backend = LocalBackend(LocalConfig(workspace_root=str(tmp_path)))
     target = tmp_path / "snapshots" / "graph.yaml"
 
-    backend.write_text_file("ignored", str(target), "facts: []\n")
+    backend.write_text_file("ignored", str(target), content)
 
-    assert target.read_text() == "facts: []\n"
+    assert target.read_bytes() == content.encode("utf-8")
 
 
 def test_local_backend_keep_leaves_dir_and_reports_no_cleanup(tmp_path: Path) -> None:

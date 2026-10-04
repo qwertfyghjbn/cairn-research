@@ -1,4 +1,4 @@
-"""Validate a Cairn experiment run directory against protocol version 1.0.
+"""Validate a Cairn experiment run directory against protocol version 1.0 or 2.0.
 
 The validator deliberately uses only the Python standard library so the research
 protocol does not change Cairn's frozen runtime dependencies.
@@ -16,7 +16,7 @@ import re
 from typing import Any
 
 
-PROTOCOL_VERSION = "1.0"
+PROTOCOL_VERSION = "1.0/2.0"
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_ROOT = REPOSITORY_ROOT / "schemas" / "run-v1"
 
@@ -203,10 +203,24 @@ def _load_json(path: Path, errors: list[str]) -> Any | None:
     return None
 
 
-def _load_jsonl(path: Path, errors: list[str]) -> list[Any]:
+def _load_jsonl(path: Path, errors: list[str], fingerprints=None) -> list[Any]:
     records: list[Any] = []
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        digest = hashlib.sha256()
+        with path.open("rb") as handle:
+            for line_number, line in enumerate(handle, start=1):
+                digest.update(line)
+                if not line.endswith(b"\n"):
+                    errors.append(f"{path}:{line_number}: unfinished JSONL line")
+                if not line.strip():
+                    errors.append(f"{path}:{line_number}: blank lines are not allowed")
+                    continue
+                try:
+                    records.append(json.loads(line.decode("utf-8")))
+                except (UnicodeError, json.JSONDecodeError) as exc:
+                    errors.append(f"{path}:{line_number}: invalid JSON: {exc}")
+        if fingerprints is not None:
+            fingerprints[str(path)] = digest.hexdigest()
     except FileNotFoundError:
         errors.append(f"{path}: file is missing")
         return records
@@ -214,14 +228,6 @@ def _load_jsonl(path: Path, errors: list[str]) -> list[Any]:
         errors.append(f"{path}: cannot read JSONL: {exc}")
         return records
 
-    for line_number, line in enumerate(lines, start=1):
-        if not line.strip():
-            errors.append(f"{path}:{line_number}: blank lines are not allowed")
-            continue
-        try:
-            records.append(json.loads(line))
-        except json.JSONDecodeError as exc:
-            errors.append(f"{path}:{line_number}: invalid JSON: {exc.msg}")
     return records
 
 
@@ -249,7 +255,8 @@ def _find_secret_keys(value: Any, path: str = "$") -> list[str]:
 
 def _safe_artifact_path(run_dir: Path, relative_path: str) -> Path | None:
     pure = PurePosixPath(relative_path)
-    if pure.is_absolute() or ".." in pure.parts or not pure.parts or pure.parts[0] != "artifacts":
+    if (pure.is_absolute() or ".." in pure.parts or "\\" in relative_path or ":" in relative_path
+            or not pure.parts or pure.parts[0] != "artifacts"):
         return None
     candidate = run_dir.joinpath(*pure.parts)
     try:
@@ -267,6 +274,7 @@ def _validate_cross_file(
     metrics: dict[str, Any],
     artifacts: list[dict[str, Any]],
     graph: dict[str, Any],
+    *, mode="fast", events_sha256=None,
 ) -> list[str]:
     errors: list[str] = []
     run_id = manifest["run_id"]
@@ -318,8 +326,10 @@ def _validate_cross_file(
             errors.append("events.jsonl: first event must be run_started")
         elif events[0]["payload"]["system_version"] != manifest["system"]["system_version"]:
             errors.append("events.jsonl: run_started system_version must match manifest")
-        if manifest["run_state"] == "finished" and events[-1]["event_type"] != "run_finished":
-            errors.append("events.jsonl: a finished run must end with run_finished")
+        if events[-1]["event_type"] != "run_finished":
+            errors.append("events.jsonl: a closed run must end with run_finished")
+        if sum(event["event_type"] == "run_finished" for event in events) != 1:
+            errors.append("events.jsonl: must contain exactly one final marker")
 
     if manifest["run_state"] == "interrupted" and result["termination_reason"] != "run_interrupted":
         errors.append("result.termination_reason: interrupted runs must use run_interrupted")
@@ -342,15 +352,23 @@ def _validate_cross_file(
         errors.append("result.status: flag_accepted events require SOLVED")
 
     events_path = run_dir / REQUIRED_RUN_FILES["events"]
-    if metrics["derived_from"]["events_sha256"] != _sha256(events_path):
+    if metrics["derived_from"]["events_sha256"] != (events_sha256 or _sha256(events_path)):
         errors.append("metrics.derived_from.events_sha256: does not match events.jsonl")
 
-    artifact_event_ids = {
-        event["payload"]["artifact_id"]
+    artifact_events = {
+        event["payload"]["artifact_id"]: event
         for event in events
         if event["event_type"] == "artifact_created"
     }
+    created = [event for event in events if event["event_type"] == "artifact_created"]
+    if len(artifact_events) != len(created):
+        errors.append("events.jsonl: duplicate artifact_created logical ID")
+    if set(artifact_events) - artifact_ids:
+        errors.append("events.jsonl: artifact_created payload contains dangling artifact ID")
     seen_artifact_ids: set[str] = set()
+    seen_artifact_paths: set[str] = set()
+    file_cache = {}
+    extents = {}
     for index, artifact in enumerate(artifacts, start=1):
         prefix = f"artifacts/index.jsonl:{index}"
         if artifact["run_id"] != run_id:
@@ -358,24 +376,113 @@ def _validate_cross_file(
         if artifact["artifact_id"] in seen_artifact_ids:
             errors.append(f"{prefix}.artifact_id: duplicate artifact ID {artifact['artifact_id']!r}")
         seen_artifact_ids.add(artifact["artifact_id"])
-        path = _safe_artifact_path(run_dir, artifact["relative_path"])
+        relative = artifact["relative_path"]
+        packed = "offset" in artifact
+        if relative in seen_artifact_paths and not packed:
+            errors.append(f"{prefix}.relative_path: duplicate physical artifact")
+        seen_artifact_paths.add(relative)
+        if relative not in file_cache:
+            candidate = _safe_artifact_path(run_dir, relative)
+            file_cache[relative] = (candidate, candidate.stat().st_size if candidate and candidate.is_file() else None)
+        path, physical_size = file_cache[relative]
         if path is None:
             errors.append(f"{prefix}.relative_path: must be a safe path below artifacts/")
             continue
-        if not path.is_file():
+        if physical_size is None:
             errors.append(f"{prefix}.relative_path: referenced file is missing")
             continue
-        if path.stat().st_size != artifact["size_bytes"]:
+        if packed:
+            if artifact["length"] != artifact["size_bytes"] or artifact["offset"] + artifact["length"] > physical_size:
+                errors.append(f"{prefix}: invalid artifact extent size/bounds")
+            extents.setdefault(relative, []).append(artifact)
+            event_extent = artifact_events.get(artifact["artifact_id"], {}).get("payload", {})
+            if any(event_extent.get(key) != artifact[key] for key in ("offset", "length")):
+                errors.append(f"{prefix}: event extent does not match artifact index")
+        elif physical_size != artifact["size_bytes"]:
             errors.append(f"{prefix}.size_bytes: does not match the artifact file")
-        if _sha256(path) != artifact["sha256"]:
+        if mode == "full" and not packed and _sha256(path) != artifact["sha256"]:
             errors.append(f"{prefix}.sha256: does not match the artifact file")
-        if artifact["artifact_id"] not in artifact_event_ids:
+        if artifact["artifact_id"] not in artifact_events:
             errors.append(f"{prefix}.artifact_id: no matching artifact_created event")
         if artifact["producer_event_id"] not in event_ids:
             errors.append(f"{prefix}.producer_event_id: unknown event ID")
         redaction = artifact["redaction"]
         if redaction["applied"] != (redaction["method"] is not None):
             errors.append(f"{prefix}.redaction: method must be set exactly when redaction is applied")
+
+    if extents:
+        streams_doc = _load_json(run_dir / "artifacts/streams.json", errors)
+        stream_rows = streams_doc.get("streams", []) if isinstance(streams_doc, dict) else []
+        if not isinstance(stream_rows, list):
+            errors.append("artifacts/streams.json: streams must be a list")
+            stream_rows = []
+        if not isinstance(streams_doc, dict) or streams_doc.get("state") != "closed" or streams_doc.get("run_id") != run_id:
+            errors.append("artifacts/streams.json: stream store must be closed and belong to run")
+        metadata = {row.get("relative_path"): row for row in stream_rows if isinstance(row, dict)}
+        if set(metadata) != set(extents) or len(metadata) != len(stream_rows):
+            errors.append("artifacts/streams.json: stream inventory must match index exactly")
+        for relative, records in extents.items():
+            path, physical_size = file_cache[relative]
+            meta = metadata.get(relative, {})
+            if meta.get("size_bytes") != physical_size or meta.get("chunk_count") != len(records):
+                errors.append(f"{relative}: closed stream size/count mismatch")
+            if not isinstance(meta.get("sha256"), str) or re.fullmatch(r"[0-9a-f]{64}", meta["sha256"]) is None:
+                errors.append(f"{relative}: closed stream hash missing/invalid")
+            end = 0
+            for record in records:
+                if record["offset"] != end:
+                    errors.append(f"{relative}: stream extents overlap or contain a gap")
+                end = record["offset"] + record["length"]
+            if end != physical_size:
+                errors.append(f"{relative}: stream extents do not cover complete file")
+            if mode == "full" and end == physical_size:
+                # 一次打开/顺序读取，分别复核各逻辑片段与整个物理流。
+                whole = hashlib.sha256()
+                with path.open("rb") as handle:
+                    for record in records:
+                        remaining, chunk_hash = record["length"], hashlib.sha256()
+                        while remaining:
+                            data = handle.read(min(remaining, 1024 * 1024))
+                            if not data:
+                                errors.append(f"{relative}: truncated stream")
+                                break
+                            whole.update(data)
+                            chunk_hash.update(data)
+                            remaining -= len(data)
+                        if chunk_hash.hexdigest() != record["sha256"]:
+                            errors.append(f"{record['artifact_id']}: stream extent sha256 mismatch")
+                if whole.hexdigest() != meta.get("sha256"):
+                    errors.append(f"{relative}: stream sha256 mismatch")
+
+    if manifest["schema_version"] == "2.0":
+        inventory = {path.relative_to(run_dir).as_posix() for path in (run_dir / "artifacts").rglob("*") if path.is_file()}
+        inventory -= {"artifacts/index.jsonl", "artifacts/streams.json"}
+        if inventory != seen_artifact_paths:
+            errors.append("artifacts/: physical inventory contains unfinished/unindexed or missing artifacts")
+        execution = [event for event in events if event["event_type"] == "execution_complete"]
+        if len(execution) != 1:
+            errors.append("events.jsonl: v2 requires exactly one execution_complete checkpoint")
+        else:
+            detail = execution[0]["payload"]
+            keys = ("execution_time_ms", "execution_started_run_ms", "execution_ended_run_ms")
+            if (detail.get("state") != "EXECUTION_COMPLETE"
+                    or any(type(detail.get(key)) is not int or detail[key] < 0 for key in keys)
+                    or detail.get("execution_ended_run_ms", -1) < detail.get("execution_started_run_ms", 0)
+                    or abs(detail.get("execution_time_ms", 0) - (detail.get("execution_ended_run_ms", 0) - detail.get("execution_started_run_ms", 0))) > 1):
+                errors.append("execution_complete: invalid execution clock/checkpoint")
+            for event in events:
+                if event["event_type"] == "flag_accepted":
+                    elapsed = event["payload"].get("execution_elapsed_ms")
+                    observed = event["payload"].get("evidence_run_monotonic_ms")
+                    if (type(elapsed) is not int or elapsed < 0 or elapsed > detail.get("execution_time_ms", -1)
+                            or type(observed) is not int or not detail.get("execution_started_run_ms", 0) <= observed <= detail.get("execution_ended_run_ms", -1)
+                            or abs(elapsed - (observed - detail.get("execution_started_run_ms", 0))) > 1):
+                        errors.append("flag_accepted: solve time must belong to execution phase")
+        closed = _load_json(run_dir / "writer-finalized.json", errors)
+        expected = {"schema_version": "2.0", "run_id": run_id, "closed": True, "events": len(events), "artifacts": len(artifacts),
+                    "events_sha256": events_sha256, "physical_artifacts": len(seen_artifact_paths)}
+        if not isinstance(closed, dict) or any(closed.get(key) != value for key, value in expected.items()):
+            errors.append("writer-finalized.json: missing/inconsistent final writer checkpoint")
 
     if graph["last_event_sequence"] > len(events):
         errors.append("graph_snapshot.last_event_sequence: exceeds the event stream")
@@ -430,7 +537,8 @@ def _validate_cross_file(
         errors.append(f"metrics.values.cost_total_usd: expected {expected_cost!r} from completed LLM calls")
 
     accepted_events = [event for event in events if event["event_type"] == "flag_accepted"]
-    expected_time_to_flag = accepted_events[0]["monotonic_ms"] if accepted_events else None
+    expected_time_to_flag = (accepted_events[0]["payload"].get("execution_elapsed_ms") if manifest["schema_version"] == "2.0"
+                             else accepted_events[0]["monotonic_ms"]) if accepted_events else None
     if metrics["values"]["time_to_flag_ms"] != expected_time_to_flag:
         errors.append(f"metrics.values.time_to_flag_ms: expected {expected_time_to_flag!r} from events.jsonl")
 
@@ -438,7 +546,8 @@ def _validate_cross_file(
         calls_to_flag = [
             event
             for event in completed_llm_calls
-            if event["monotonic_ms"] <= accepted_events[0]["monotonic_ms"]
+            if event["monotonic_ms"] <= (accepted_events[0]["payload"].get("evidence_run_monotonic_ms", -1)
+                                        if manifest["schema_version"] == "2.0" else accepted_events[0]["monotonic_ms"])
         ]
         expected_tokens_to_flag = (
             None
@@ -461,15 +570,23 @@ def _validate_cross_file(
     return errors
 
 
-def validate_run(run_dir: str | Path, *, schema_root: str | Path | None = None) -> None:
-    """Validate one run directory or raise :class:`ProtocolValidationError`."""
+def validate_run(run_dir: str | Path, *, schema_root: str | Path | None = None, mode="fast") -> None:
+    """fast 仅结构/大小/引用；full 额外逐字节重算所有 artifact hash。"""
+
+    if mode not in {"fast", "full"}:
+        raise ValueError("validation mode 必须为 fast 或 full；不存在隐式抽样模式")
 
     directory = Path(run_dir)
-    schemas_path = Path(schema_root) if schema_root is not None else SCHEMA_ROOT
     errors: list[str] = []
     if not directory.is_dir():
         raise ProtocolValidationError([f"{directory}: run directory does not exist"])
 
+    manifest_header = _load_json(directory / REQUIRED_RUN_FILES["manifest"], errors)
+    version = manifest_header.get("schema_version") if isinstance(manifest_header, dict) else None
+    if version not in {"1.0", "2.0"}:
+        errors.append("manifest.schema_version: unsupported protocol")
+        raise ProtocolValidationError(errors)
+    schemas_path = Path(schema_root) if schema_root is not None else REPOSITORY_ROOT / "schemas" / ("run-v2" if version == "2.0" else "run-v1")
     schemas: dict[str, dict[str, Any]] = {}
     for name, filename in SCHEMA_FILES.items():
         loaded = _load_json(schemas_path / filename, errors)
@@ -477,12 +594,13 @@ def validate_run(run_dir: str | Path, *, schema_root: str | Path | None = None) 
             schemas[name] = loaded
 
     loaded_files = {
-        "manifest": _load_json(directory / REQUIRED_RUN_FILES["manifest"], errors),
+        "manifest": manifest_header,
         "result": _load_json(directory / REQUIRED_RUN_FILES["result"], errors),
         "metrics": _load_json(directory / REQUIRED_RUN_FILES["metrics"], errors),
         "graph": _load_json(directory / REQUIRED_RUN_FILES["graph"], errors),
     }
-    events = _load_jsonl(directory / REQUIRED_RUN_FILES["events"], errors)
+    fingerprints = {}
+    events = _load_jsonl(directory / REQUIRED_RUN_FILES["events"], errors, fingerprints)
     artifacts = _load_jsonl(directory / REQUIRED_RUN_FILES["artifacts"], errors)
 
     if errors:
@@ -516,7 +634,13 @@ def validate_run(run_dir: str | Path, *, schema_root: str | Path | None = None) 
     assert isinstance(result, dict)
     assert isinstance(metrics, dict)
     assert isinstance(graph, dict)
-    cross_file_errors = _validate_cross_file(directory, manifest, events, result, metrics, artifacts, graph)
+    cross_file_errors = _validate_cross_file(directory, manifest, events, result, metrics, artifacts, graph,
+        mode=mode, events_sha256=fingerprints[str(directory / REQUIRED_RUN_FILES["events"])])
+    for path in directory.rglob("*"):
+        if path.is_symlink():
+            cross_file_errors.append(f"{path}: symlinks are forbidden in closed evidence")
+        if path.name.endswith((".partial", ".tmp")) or ".partial-" in path.name:
+            cross_file_errors.append(f"{path}: unfinished artifact/state")
     if cross_file_errors:
         raise ProtocolValidationError(cross_file_errors)
 
@@ -524,16 +648,17 @@ def validate_run(run_dir: str | Path, *, schema_root: str | Path | None = None) 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Validate a Cairn experiment run directory")
     parser.add_argument("run_dir", type=Path)
-    parser.add_argument("--schema-root", type=Path, default=SCHEMA_ROOT)
+    parser.add_argument("--schema-root", type=Path)
+    parser.add_argument("--mode", choices=("fast", "full"), default="fast")
     args = parser.parse_args(argv)
 
     try:
-        validate_run(args.run_dir, schema_root=args.schema_root)
+        validate_run(args.run_dir, schema_root=args.schema_root, mode=args.mode)
     except ProtocolValidationError as exc:
         for error in exc.errors:
             print(f"ERROR: {error}")
         return 1
-    print(f"valid Cairn run protocol {PROTOCOL_VERSION}: {args.run_dir}")
+    print(f"valid Cairn run protocol {PROTOCOL_VERSION} ({args.mode}): {args.run_dir}")
     return 0
 
 

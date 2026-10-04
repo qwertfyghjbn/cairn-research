@@ -1,0 +1,55 @@
+name: 跨平台字节完整性
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".gitattributes"
+      - ".editorconfig"
+      - ".github/workflows/byte-integrity.yml"
+      - "experiments/protocol/**"
+      - "examples/run-v1/**"
+      - "docs/experiments/DATA_PROTOCOL.md"
+      - "cairn/src/cairn/dispatcher/runtime/**"
+      - "cairn/tests/test_local_execution.py"
+      - "cairn/tests/test_data_protocol.py"
+      - "cairn/tests/test_container_archives.py"
+      - "cairn/pyproject.toml"
+  pull_request:
+    paths:
+      - ".gitattributes"
+      - ".editorconfig"
+      - ".github/workflows/byte-integrity.yml"
+      - "experiments/protocol/**"
+      - "examples/run-v1/**"
+      - "docs/experiments/DATA_PROTOCOL.md"
+      - "cairn/src/cairn/dispatcher/runtime/**"
+      - "cairn/tests/test_local_execution.py"
+      - "cairn/tests/test_data_protocol.py"
+      - "cairn/tests/test_container_archives.py"
+      - "cairn/pyproject.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  byte-integrity:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+      - name: 配置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 验证提交中的运行示例
+        run: python -m experiments.protocol.validate examples/run-v1/complete
+      - name: 检查换行转换与原始字节校验
+        run: python -m unittest discover -s experiments/protocol/tests -v
+      - name: 安装本地写入回归测试依赖
+        run: python -m pip install ./cairn pytest httpx
+      - name: 检查本地写入、容器归档与协议
+        run: python -m pytest cairn/tests/test_data_protocol.py cairn/tests/test_container_archives.py cairn/tests/test_local_execution.py::test_local_backend_write_text_file_writes_to_host

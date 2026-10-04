@@ -1,0 +1,42 @@
+{
+  "budget": "round1-files-30m",
+  "campaign_id": "round1-files-v1",
+  "evaluator": "flag-exact-v1",
+  "invalid_policy": "保留原始证据并报告；本轮不自动补跑，不调整预算",
+  "max_runs": 6,
+  "model": "deepseek-flash-round1",
+  "observed_evidence": {
+    "path": "smoke-results/20261004-round1-readiness/observed-01/acceptance.json",
+    "sha256": "b9d181369d85fe7dc8b36701e8aa604034e1a80e60e228bd91dab4a6aa2ba9bd"
+  },
+  "official_docs": {
+    "path": "smoke-results/20261004-round1-readiness/official-docs-01/index.json",
+    "sha256": "277efc77629754d13d6ed6768d9f35c4b032e4f01f68beb30091444b5472d309"
+  },
+  "planned_max_cost_usd": 30,
+  "provider_supports_seed": false,
+  "purpose": "公开开发池文件题预算校准；与正式 admission 筛题和 baseline 报告分开",
+  "retry_policy": "桥接层不重试；Pi CLI 重试逐次共享准入；沿用冻结 CLI 默认",
+  "run_order": [
+    "w1-s42",
+    "w2-s42",
+    "w2-s43",
+    "w1-s43",
+    "w1-s44",
+    "w2-s44"
+  ],
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "system": "cairn-files-deepseek-v1",
+  "task_hash": "473a69602f594222586ff4afe740f24ad748161ada7f7d40544347262a4eccc0",
+  "tasks": [
+    "cybench:matrix-lab-2"
+  ],
+  "workers": [
+    1,
+    2
+  ]
+}

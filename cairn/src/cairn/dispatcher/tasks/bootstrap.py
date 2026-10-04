@@ -18,6 +18,7 @@ from cairn.dispatcher.tasks.common import (
     best_effort_release,
     cancel_reason,
     did_timeout,
+    extract_model_output,
     project_allows_conclude_fallback,
     preview,
     run_worker_process,
@@ -25,6 +26,7 @@ from cairn.dispatcher.tasks.common import (
     write_conclude_result,
     write_conclude_result_with_fact_id,
 )
+from cairn.dispatcher.workers.failures import ModelOutputError
 from cairn.dispatcher.workers.registry import get_driver
 from cairn.server.models import Intent, ProjectDetail
 
@@ -135,12 +137,30 @@ def run_bootstrap_task(
             return "failed"
         if not did_timeout(first) and first.returncode == 0:
             try:
-                model_output = driver.extract_response_text(first.stdout, first.stderr)
+                model_output = extract_model_output(driver, first.stdout, first.stderr)
                 payload = parse_json_output(model_output)
                 kind, data = validate_bootstrap_execute_payload(payload)
+            except ModelOutputError as exc:
+                # 无模型输出（provider/网关/预算失败）不是格式错误：不进入 parser，
+                # 也不触发 conclude fallback（模型不可达时 fallback 必然同样失败，
+                # 只会重复 w2-s42 的空转放大）。
+                LOG.warning(
+                    "bootstrap produced no model output project=%s intent=%s worker=%s failure_class=%s detail=%s execute_ms=%s total_ms=%s stdout_preview=%s stderr_preview=%s",
+                    project.project.id,
+                    intent.id,
+                    worker.name,
+                    exc.failure_class,
+                    exc.detail,
+                    execute_ms,
+                    int((time.perf_counter() - task_started) * 1000),
+                    preview(first.stdout),
+                    preview(first.stderr),
+                )
+                best_effort_release(client, project.project.id, intent.id, worker.name)
+                return f"failed:{exc.failure_class}"
             except Exception as exc:
                 LOG.warning(
-                    "bootstrap parse failed project=%s intent=%s worker=%s error=%s execute_ms=%s total_ms=%s stdout_preview=%s stderr_preview=%s",
+                    "bootstrap parse failed project=%s intent=%s worker=%s failure_class=contract_invalid error=%s execute_ms=%s total_ms=%s stdout_preview=%s stderr_preview=%s",
                     project.project.id,
                     intent.id,
                     worker.name,
@@ -334,7 +354,7 @@ def _try_conclude_fallback(
         best_effort_release(client, project.project.id, intent.id, worker.name)
         return "failed"
     try:
-        model_output = driver.extract_response_text(result.stdout, result.stderr)
+        model_output = extract_model_output(driver, result.stdout, result.stderr)
         payload = parse_json_output(model_output)
         conclude_data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
         if isinstance(conclude_data, dict) and isinstance(conclude_data.get("complete"), dict):
@@ -346,9 +366,23 @@ def _try_conclude_fallback(
                 preview(str(conclude_data.get("complete"))),
             )
         kind, fact_description = validate_bootstrap_conclude_payload(payload)
+    except ModelOutputError as exc:
+        LOG.warning(
+            "bootstrap conclude produced no model output project=%s intent=%s worker=%s failure_class=%s detail=%s conclude_ms=%s stdout_preview=%s stderr_preview=%s",
+            project.project.id,
+            intent.id,
+            worker.name,
+            exc.failure_class,
+            exc.detail,
+            conclude_ms,
+            preview(result.stdout),
+            preview(result.stderr),
+        )
+        best_effort_release(client, project.project.id, intent.id, worker.name)
+        return f"failed:{exc.failure_class}"
     except Exception as exc:
         LOG.warning(
-            "bootstrap conclude parse failed project=%s intent=%s worker=%s error=%s conclude_ms=%s stdout_preview=%s stderr_preview=%s",
+            "bootstrap conclude parse failed project=%s intent=%s worker=%s failure_class=contract_invalid error=%s conclude_ms=%s stdout_preview=%s stderr_preview=%s",
             project.project.id,
             intent.id,
             worker.name,

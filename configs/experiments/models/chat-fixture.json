@@ -1,0 +1,18 @@
+{
+  "provider": "local-fixture",
+  "model_id": "fixture-model",
+  "model_version": "c34-fixture-v1",
+  "endpoint_type": "chat-completions",
+  "provider_supports_seed": false,
+  "parameters": {"max_output_tokens": 65536},
+  "proxy": {
+    "upstream_url": "https://fixture.invalid/v1/chat/completions",
+    "credential_env": "EXPERIMENT_PROVIDER_API_KEY",
+    "request_timeout_seconds": 30
+  },
+  "metering": {
+    "input_token_upper_bound": 8192,
+    "output_limit_enforced": true,
+    "price_table": "fixture-v1"
+  }
+}

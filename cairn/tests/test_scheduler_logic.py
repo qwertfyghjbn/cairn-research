@@ -5,6 +5,7 @@ from concurrent.futures import Future
 from cairn.dispatcher.models import ReasonCheckpoint, RunningTask
 from cairn.dispatcher.runtime.cancellation import TaskCancellation
 from cairn.dispatcher.scheduler.loop import DispatcherLoop
+from cairn.dispatcher.scheduler.failure_policy import FailurePolicy
 from cairn.dispatcher.scheduler.worker_select import choose_worker
 from cairn.server.models import Fact, ProjectSummary
 
@@ -20,6 +21,8 @@ def _loop() -> DispatcherLoop:
     loop._inactive_cleanup_done = {}
     loop.worker_unhealthy_until = {}
     loop.worker_rejected_until = {}
+    loop.hard_budget_exhausted_projects = set()
+    loop.failure_policy = FailurePolicy()
     loop._log_state = {}
     loop.project_cursor = 0
     return loop
@@ -331,3 +334,56 @@ def test_startup_only_worker_healthcheck_runs_automatic_startup_check() -> None:
     loop.run_startup_healthchecks()
 
     assert calls == [False]
+
+
+def _reap_with_outcome(loop: DispatcherLoop, outcome: str) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from cairn.dispatcher.models import RunningTask
+
+    executor = ThreadPoolExecutor(max_workers=1)
+    try:
+        future = executor.submit(lambda: outcome)
+        future.result()
+        loop.futures = {
+            future: RunningTask(
+                "proj_001", "bootstrap", "pi-001", None, intent_id="i001"
+            )
+        }
+        loop._reap_futures()
+    finally:
+        executor.shutdown(wait=False)
+
+
+def test_budget_exhausted_outcome_permanently_skips_project_dispatch() -> None:
+    loop = _loop()
+    loop.config = make_config()
+    _reap_with_outcome(loop, "failed:budget_exhausted")
+
+    assert "proj_001" in loop.hard_budget_exhausted_projects
+
+    # 停派后不得产生任何新的 claim（client 不得被调用）。
+    def _fail(*_args, **_kwargs):
+        raise AssertionError("dispatch attempted after hard budget exhaustion")
+
+    loop.futures = {}
+    loop.container_manager = type(
+        "Containers", (), {"container_name": lambda _self, project_id: project_id}
+    )()
+    loop.client = type("Client", (), {"get_project": _fail, "export_project": _fail})()
+    assert loop._try_dispatch_project(_summary("proj_001", "active")) is False
+
+
+def test_generic_failure_does_not_open_permanent_skip() -> None:
+    loop = _loop()
+    loop.config = make_config()
+    _reap_with_outcome(loop, "failed:provider_error")
+
+    assert "proj_001" not in loop.hard_budget_exhausted_projects
+
+
+def test_plain_failed_outcome_keeps_legacy_fieldless_log_path() -> None:
+    loop = _loop()
+    loop.config = make_config()
+    _reap_with_outcome(loop, "failed")
+
+    assert "proj_001" not in loop.hard_budget_exhausted_projects

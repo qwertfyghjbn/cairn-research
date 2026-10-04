@@ -6,6 +6,11 @@ from typing import Any
 
 from cairn.dispatcher.config import WorkerConfig
 from cairn.dispatcher.workers.base import DriverResult, WorkerDriver
+from cairn.dispatcher.workers.failures import (
+    FAILURE_CLASS_NO_MODEL_OUTPUT,
+    ModelOutputError,
+    classify_upstream_error,
+)
 from cairn.dispatcher.workers.health import HealthResult, http_ping, proxies_from_env
 
 
@@ -143,10 +148,27 @@ class PiDriver(WorkerDriver):
                             assistant_message = message
                             break
         if assistant_message is None:
-            return stdout
+            # 没有任何 assistant 消息（例如进程在响应前被杀）：这是"无模型输出"，
+            # 不是格式错误。绝不能把整个 JSONL transcript 当模型文本回退，
+            # 否则 parser 会把 {"type":"session",...} 会话头当结论解析。
+            raise ModelOutputError(
+                FAILURE_CLASS_NO_MODEL_OUTPUT,
+                "pi transcript contains no assistant message",
+            )
+        error_message = assistant_message.get("errorMessage")
+        if assistant_message.get("stopReason") == "error" or error_message:
+            # Pi 把上游 HTTP/传输错误渲染成 content=[] + stopReason=error 的
+            # assistant 消息；按 errorMessage 分类（如 "429 input_tokens"）。
+            raise ModelOutputError(
+                classify_upstream_error(str(error_message or "")),
+                f"pi assistant error: {error_message}",
+            )
         content = assistant_message.get("content")
         if not isinstance(content, list):
-            return stdout
+            raise ModelOutputError(
+                FAILURE_CLASS_NO_MODEL_OUTPUT,
+                "pi assistant content is not a text list",
+            )
         parts: list[str] = []
         for item in content:
             if not isinstance(item, dict):
@@ -156,7 +178,13 @@ class PiDriver(WorkerDriver):
             text = item.get("text")
             if isinstance(text, str) and text:
                 parts.append(text)
-        return "\n".join(parts).strip() or stdout
+        model_text = "\n".join(parts).strip()
+        if not model_text:
+            raise ModelOutputError(
+                FAILURE_CLASS_NO_MODEL_OUTPUT,
+                "pi assistant message contains no text content",
+            )
+        return model_text
 
     def _wrap_with_models(self, worker: WorkerConfig, pi_argv: list[str], *, enable_tools: bool = True) -> list[str]:
         script = (

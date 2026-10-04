@@ -16,6 +16,7 @@ from cairn.dispatcher.models import ReasonCheckpoint
 from cairn.dispatcher.protocol.client import ApiResult
 from cairn.dispatcher.runtime.process import ProcessResult
 from cairn.dispatcher.scheduler.loop import DispatcherLoop
+from cairn.dispatcher.scheduler.failure_policy import FailurePolicy
 from cairn.server import db
 from cairn.server.app import app
 from cairn.server.models import ProjectDetail, ProjectSummary, Settings
@@ -259,6 +260,8 @@ def _loop(config: DispatchConfig, client: InProcessClient, containers: LocalCont
     loop.runtime_project_ids = set()
     loop.worker_unhealthy_until = {}
     loop.worker_rejected_until = {}
+    loop.hard_budget_exhausted_projects = set()
+    loop.failure_policy = FailurePolicy()
     loop._log_state = {}
     loop._cleanup_pending = set()
     loop._inactive_cleanup_done = {}

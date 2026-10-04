@@ -60,7 +60,7 @@ class LocalBackend:
         if not target.is_absolute():
             raise ValueError(f"local file path must be absolute: {path}")
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
+        target.write_bytes(content.encode("utf-8"))
 
     def needs_completed_cleanup(self, project_id: str) -> bool:
         return self._config.completed_action == "remove" and self._project_dir(project_id).exists()

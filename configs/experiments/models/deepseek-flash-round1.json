@@ -1,0 +1,20 @@
+{
+  "provider": "deepseek",
+  "model_id": "deepseek-flash",
+  "model_version": "DeepSeek-V4.1-Flash; official-docs-20261004; mutable-provider-alias",
+  "endpoint_type": "chat-completions",
+  "provider_supports_seed": false,
+  "parameters": {
+    "max_output_tokens": 2048
+  },
+  "proxy": {
+    "upstream_url": "https://api.deepseek.com/chat/completions",
+    "credential_env": "EXPERIMENT_DEEPSEEK_API_KEY",
+    "request_timeout_seconds": 60
+  },
+  "metering": {
+    "input_token_upper_bound": 1048576,
+    "output_limit_enforced": true,
+    "price_table": "deepseek-20261004-round1"
+  }
+}

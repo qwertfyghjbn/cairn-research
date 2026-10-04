@@ -1,0 +1,8 @@
+{
+  "provider": "mock",
+  "model_id": "cairn-mock-worker",
+  "model_version": "0.2.1",
+  "endpoint_type": "local-process",
+  "provider_supports_seed": false,
+  "parameters": {"outcome_policy": "fixed-success", "delay_seconds": 30}
+}

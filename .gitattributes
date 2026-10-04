@@ -1,0 +1,6 @@
+# 普通文本统一以 LF 检出，二进制文件由 Git 自动识别。
+* text=auto eol=lf
+
+# 运行数据包含原始字节哈希，存储与检出时禁止换行转换。
+examples/run-v1/** -text
+runs/** -text

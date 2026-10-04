@@ -200,5 +200,64 @@ class RunnerStopsOnHealthFailure(unittest.TestCase):
             self.assertIsNone(run.poll())
 
 
+class PollTransientTolerance(unittest.TestCase):
+    """邮箱读取瞬态容忍（run-20261004-f8fce0131fd3：rc=0 空输出曾杀死 poll 线程）。"""
+
+    @staticmethod
+    def _scripted_bridge(outputs, *, limit=25):
+        bridge = make_bridge()
+        bridge.poll_transient_limit = limit
+        remaining = iter(outputs)
+
+        def exec_run(_cmd, **_kwargs):
+            try:
+                return next(remaining)
+            except StopIteration:
+                return SimpleNamespace(exit_code=0, output=b"[]")
+
+        bridge.container = SimpleNamespace(exec_run=exec_run)
+        return bridge
+
+    def _run_poll_until(self, predicate, timeout=5.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if predicate():
+                return True
+            time.sleep(0.02)
+        return False
+
+    def test_transient_empty_and_garbage_output_do_not_kill_poll(self) -> None:
+        bridge = self._scripted_bridge([
+            SimpleNamespace(exit_code=0, output=b""),            # run-20261004 的原始形态
+            SimpleNamespace(exit_code=0, output=b"not-json"),
+            SimpleNamespace(exit_code=1, output=b""),
+        ])
+        bridge.thread.start()
+        self.assertTrue(self._run_poll_until(
+            lambda: bridge.poll_transient_total >= 3 and bridge.poll_failures == 0))
+        bridge.stop_event.set()
+        bridge.thread.join(timeout=2)
+        self.assertFalse(bridge.failed)
+        self.assertEqual(bridge.thread_exceptions, [])
+        health = bridge.health()
+        self.assertFalse(health["unhealthy"])
+        self.assertEqual(health["poll_transient_total"], 3)
+
+    def test_consecutive_failures_beyond_limit_kill_poll(self) -> None:
+        bridge = self._scripted_bridge(
+            [SimpleNamespace(exit_code=0, output=b"")] * 3, limit=1)
+        bridge.thread.start()
+        self.assertTrue(self._run_poll_until(lambda: bridge.failed))
+        bridge.stop_event.set()
+        bridge.thread.join(timeout=2)
+        self.assertTrue(bridge.failed)
+        self.assertEqual(len(bridge.thread_exceptions), 1)
+        self.assertEqual(bridge.thread_exceptions[0]["exception_type"], "RuntimeError")
+        health = bridge.health()
+        self.assertTrue(health["unhealthy"])
+        self.assertEqual(health["reason"], "thread_failed")
+        self.assertGreaterEqual(health["poll_failures"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()

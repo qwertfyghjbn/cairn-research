@@ -6,8 +6,8 @@
   "max_runs": 2,
   "model": "deepseek-flash-round2",
   "observed_evidence": {
-    "path": "smoke-results/20261004-round2-freeze/observed-02/acceptance.json",
-    "sha256": "50c4b38af82b5a46fba21abb7e45fbc81b0f64378d76e936757f668d922d8d01"
+    "path": "smoke-results/20261004-round2-freeze/observed-03/acceptance.json",
+    "sha256": "21ad5384cb14fdfdc70f3649e9e1280957be46ee27957b3fe532b7f245884278"
   },
   "official_docs": {
     "path": "smoke-results/20261004-round1-readiness/official-docs-01/index.json",

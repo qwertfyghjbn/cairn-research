@@ -171,6 +171,11 @@ class DeepSeekBridge:
         self.telemetry = BridgeTelemetry()
         self.pending_started: dict[str, float] = {}
         self.thread_exceptions: list[dict] = []
+        # 邮箱读取瞬态容忍：docker exec 偶发 rc=0 空输出（run-20261004-f8fce0131fd3）
+        # 不应杀死出口线程；连续超过上限才判死。
+        self.poll_failures = 0
+        self.poll_transient_total = 0
+        self.poll_transient_limit = 25
         self.stale_pending_seconds = timeout + 30.0
         if fault_profile not in (None, "before-send", "timeout", "client-disconnect", "worker-exit", "lease-lost", "cli-retry"):
             raise ValueError("未知私有故障合同")
@@ -292,6 +297,8 @@ class DeepSeekBridge:
                 ),
             },
             "thread_exceptions_recorded": exceptions,
+            "poll_failures": self.poll_failures,
+            "poll_transient_total": self.poll_transient_total,
             "stale_pending_seconds": self.stale_pending_seconds,
         }
 
@@ -301,9 +308,30 @@ class DeepSeekBridge:
                 with self.lock:
                     self.telemetry.last_poll_tick = time.monotonic()
                 result = self.container.exec_run(["python3", "-c", DRAIN])
-                if result.exit_code:
-                    raise RuntimeError("邮箱读取失败")
-                for row in json.loads(result.output):
+                raw = result.output or b""
+                rows, read_failed = [], bool(result.exit_code)
+                if not read_failed:
+                    if raw.strip():
+                        try:
+                            rows = json.loads(raw)
+                        except ValueError:
+                            read_failed = True
+                    else:
+                        # DRAIN 至少输出 "[]"；rc=0 的空输出即 exec 通道瞬态丢失。
+                        read_failed = True
+                if read_failed:
+                    # 单次读取失败/空输出按瞬态跳过；连续超限才视为致命，
+                    # 由既有 thread_failed 健康语义接管。
+                    with self.lock:
+                        self.poll_failures += 1
+                        self.poll_transient_total += 1
+                        over_limit = self.poll_failures > self.poll_transient_limit
+                    if over_limit:
+                        raise RuntimeError("邮箱读取连续失败或输出不可解析")
+                else:
+                    with self.lock:
+                        self.poll_failures = 0
+                for row in rows:
                     call = row["id"]
                     if not ID.fullmatch(call):
                         raise ValueError("邮箱身份无效")

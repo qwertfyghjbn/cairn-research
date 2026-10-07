@@ -22,6 +22,7 @@ class ProcessResult:
     timed_out: bool = False
     cancelled: bool = False
     cancel_reason: str | None = None
+    injected_failure: dict | None = None
 
 
 @runtime_checkable
@@ -42,7 +43,7 @@ class ExecProcess(Protocol):
 
 
 class ManagedProcess:
-    def __init__(self, container: Container, command: list[str], env: dict[str, str]):
+    def __init__(self, container: Container, command: list[str], env: dict[str, str], on_stdout=None):
         self.command = command
         self.env = env
         self._container = container
@@ -56,6 +57,7 @@ class ManagedProcess:
         self._cancel_reason: str | None = None
         self._read_error: str | None = None
         self._done = threading.Event()
+        self._on_stdout = on_stdout
 
     def start(self) -> None:
         exec_info = self._api.exec_create(
@@ -130,6 +132,8 @@ class ManagedProcess:
                 stdout, stderr = self._split_chunk(chunk)
                 if stdout:
                     self._stdout.append(stdout)
+                    if self._on_stdout is not None:
+                        self._on_stdout(stdout)
                 if stderr:
                     self._stderr.append(stderr)
         except DockerException as exc:

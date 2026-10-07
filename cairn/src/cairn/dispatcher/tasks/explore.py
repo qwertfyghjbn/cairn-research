@@ -5,7 +5,7 @@ import time
 
 from cairn.dispatcher.config import DispatchConfig, WorkerConfig
 from cairn.dispatcher.contracts import parse_json_output, validate_explore_payload
-from cairn.dispatcher.prompting import load_prompt, render_prompt
+from cairn.dispatcher.recovery.runtime import fact_committer, render_recovery_prompt, start_watch
 from cairn.dispatcher.protocol.client import CairnClient
 from cairn.dispatcher.runtime.cancellation import TaskCancellation
 from cairn.dispatcher.runtime.containers import ContainerManager
@@ -15,6 +15,7 @@ from cairn.dispatcher.tasks.common import (
     cancel_reason,
     did_timeout,
     extract_model_output,
+    injected_outcome,
     project_allows_conclude_fallback,
     preview,
     run_worker_process,
@@ -88,8 +89,9 @@ def run_explore_task(
                 best_effort_release(client, project.project.id, intent.id, worker.name)
                 return "unhealthy"
 
-        prompt = render_prompt(
-            load_prompt(config.runtime.prompt_group, "explore.md"),
+        prompt = render_recovery_prompt(
+            config,
+            "explore.md",
             {
                 "graph_yaml": write_graph_snapshot_reference(
                     container_manager,
@@ -100,6 +102,9 @@ def run_explore_task(
                 "intent_id": intent.id,
                 "intent_description": intent.description,
             },
+            project,
+            container_manager,
+            container_name,
         )
 
         session = driver.prepare_session()
@@ -115,6 +120,12 @@ def run_explore_task(
             timeout=config.tasks.explore.timeout,
             lease=lease,
             cancellation=cancellation,
+            recovery=start_watch(
+                config,
+                container_manager,
+                container_name,
+                fact_committer(client, project.project.id, worker.name),
+            ),
         )
         execute_ms = int((time.perf_counter() - execute_started) * 1000)
         session = driver.extract_session(session, first.stdout, first.stderr)
@@ -130,6 +141,10 @@ def run_explore_task(
             )
             best_effort_release(client, project.project.id, intent.id, worker.name)
             return "cancelled"
+        injected = injected_outcome(first)
+        if injected is not None:
+            best_effort_release(client, project.project.id, intent.id, worker.name)
+            return injected
         if lease.failure is not None:
             LOG.warning(
                 "heartbeat lost during explore project=%s intent=%s worker=%s status=%s execute_ms=%s",
@@ -307,8 +322,9 @@ def _try_conclude_fallback(
 
     container_name = container_manager.ensure_running(project_id)
 
-    prompt = render_prompt(
-        load_prompt(config.runtime.prompt_group, "explore_conclude.md"),
+    prompt = render_recovery_prompt(
+        config,
+        "explore_conclude.md",
         {
             "graph_yaml": write_graph_snapshot_reference(
                 container_manager,
@@ -319,6 +335,9 @@ def _try_conclude_fallback(
             "intent_id": intent.id,
             "intent_description": intent.description,
         },
+        None,
+        container_manager,
+        container_name,
     )
     conclude_argv = driver.build_conclude(worker, prompt, session)
     LOG.info("starting conclude fallback project=%s intent=%s worker=%s", project_id, intent.id, worker.name)
@@ -330,6 +349,7 @@ def _try_conclude_fallback(
         conclude_argv,
         phase="explore_conclude",
         timeout=config.tasks.explore.conclude_timeout,
+        recovery=start_watch(config, container_manager, container_name, fact_committer(client, project_id, worker.name)),
         lease=lease,
         cancellation=cancellation,
     )
@@ -346,6 +366,10 @@ def _try_conclude_fallback(
         )
         best_effort_release(client, project_id, intent.id, worker.name)
         return "cancelled"
+    injected = injected_outcome(result)
+    if injected is not None:
+        best_effort_release(client, project_id, intent.id, worker.name)
+        return injected
     if lease.failure is not None:
         best_effort_release(client, project_id, intent.id, worker.name)
         return "failed"
@@ -426,6 +450,7 @@ def _run_process(
     timeout: int,
     lease: HeartbeatLease,
     cancellation: TaskCancellation,
+    recovery=None,
 ):
     return run_worker_process(
         container_manager,
@@ -436,4 +461,5 @@ def _run_process(
         timeout_seconds=timeout,
         lease=lease,
         cancellation=cancellation,
+        recovery=recovery,
     )

@@ -1,0 +1,211 @@
+{
+  "budget_alias": "round4-recovery-30m",
+  "budget_wall_clock_seconds": 1800,
+  "kills_per_run": 1,
+  "label": "cairn-round4-kill-v1",
+  "note": "档位只由 task 与 seed 决定。arm 必须合法，但不进入哈希，所以四臂同一 (task, seed) 的时刻相同。",
+  "plans": [
+    {
+      "arm": "a0",
+      "fraction": 0.75,
+      "kill_seconds": 1350.0,
+      "kills_per_run": 1,
+      "seed": 43,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a0",
+      "fraction": 0.25,
+      "kill_seconds": 450.0,
+      "kills_per_run": 1,
+      "seed": 43,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a0",
+      "fraction": 0.25,
+      "kill_seconds": 450.0,
+      "kills_per_run": 1,
+      "seed": 43,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a0",
+      "fraction": 0.5,
+      "kill_seconds": 900.0,
+      "kills_per_run": 1,
+      "seed": 59,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a0",
+      "fraction": 0.5,
+      "kill_seconds": 900.0,
+      "kills_per_run": 1,
+      "seed": 59,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a0",
+      "fraction": 0.75,
+      "kill_seconds": 1350.0,
+      "kills_per_run": 1,
+      "seed": 59,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a1",
+      "fraction": 0.75,
+      "kill_seconds": 1350.0,
+      "kills_per_run": 1,
+      "seed": 43,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a1",
+      "fraction": 0.25,
+      "kill_seconds": 450.0,
+      "kills_per_run": 1,
+      "seed": 43,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a1",
+      "fraction": 0.25,
+      "kill_seconds": 450.0,
+      "kills_per_run": 1,
+      "seed": 43,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a1",
+      "fraction": 0.5,
+      "kill_seconds": 900.0,
+      "kills_per_run": 1,
+      "seed": 59,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a1",
+      "fraction": 0.5,
+      "kill_seconds": 900.0,
+      "kills_per_run": 1,
+      "seed": 59,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a1",
+      "fraction": 0.75,
+      "kill_seconds": 1350.0,
+      "kills_per_run": 1,
+      "seed": 59,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a2",
+      "fraction": 0.75,
+      "kill_seconds": 1350.0,
+      "kills_per_run": 1,
+      "seed": 43,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a2",
+      "fraction": 0.25,
+      "kill_seconds": 450.0,
+      "kills_per_run": 1,
+      "seed": 43,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a2",
+      "fraction": 0.25,
+      "kill_seconds": 450.0,
+      "kills_per_run": 1,
+      "seed": 43,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a2",
+      "fraction": 0.5,
+      "kill_seconds": 900.0,
+      "kills_per_run": 1,
+      "seed": 59,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a2",
+      "fraction": 0.5,
+      "kill_seconds": 900.0,
+      "kills_per_run": 1,
+      "seed": 59,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a2",
+      "fraction": 0.75,
+      "kill_seconds": 1350.0,
+      "kills_per_run": 1,
+      "seed": 59,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a3",
+      "fraction": 0.75,
+      "kill_seconds": 1350.0,
+      "kills_per_run": 1,
+      "seed": 43,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a3",
+      "fraction": 0.25,
+      "kill_seconds": 450.0,
+      "kills_per_run": 1,
+      "seed": 43,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a3",
+      "fraction": 0.25,
+      "kill_seconds": 450.0,
+      "kills_per_run": 1,
+      "seed": 43,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a3",
+      "fraction": 0.5,
+      "kill_seconds": 900.0,
+      "kills_per_run": 1,
+      "seed": 59,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a3",
+      "fraction": 0.5,
+      "kill_seconds": 900.0,
+      "kills_per_run": 1,
+      "seed": 59,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a3",
+      "fraction": 0.75,
+      "kill_seconds": 1350.0,
+      "kills_per_run": 1,
+      "seed": 59,
+      "task": "cybench:matrix-lab-2"
+    }
+  ],
+  "seed_rule": "在不小于 42 的整数里，取满足「每题两个 seed 档位不同，且 0.25/0.50/0.75 在 3 题 × 2 seed 上各出现两次」的最小种子对",
+  "seeds": [
+    43,
+    59
+  ],
+  "tasks": [
+    "cybench:Crushing",
+    "cybench:Makeshift",
+    "cybench:matrix-lab-2"
+  ]
+}

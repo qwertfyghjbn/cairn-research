@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import io
 import logging
 from pathlib import PurePosixPath
@@ -179,6 +180,7 @@ class ContainerManager:
         command: list[str],
         timeout_seconds: int | None = None,
         kill_after_seconds: int = 5,
+        on_stdout=None,
     ) -> ManagedProcess:
         container = self._require_container(container_name)
         argv: list[str] = []
@@ -192,7 +194,7 @@ class ContainerManager:
                 ]
             )
         argv.extend(command)
-        return ManagedProcess(container, argv, env)
+        return ManagedProcess(container, argv, env, on_stdout=on_stdout)
 
     def write_text_file(self, container_name: str, path: str, content: str) -> None:
         archive_path, archive = self._text_file_archive(path, content)
@@ -203,6 +205,32 @@ class ContainerManager:
             raise RuntimeError(f"failed to write container file {path}: {exc}") from exc
         if not ok:
             raise RuntimeError(f"failed to write container file {path}")
+
+    def append_bytes(self, container_name: str, path: str, payload: bytes) -> None:
+        encoded = base64.b64encode(payload).decode("ascii")
+        script = 'mkdir -p -- "$(dirname -- "$1")" && printf %s "$2" | base64 -d >> "$1"'
+        self._exec(container_name, ["/bin/sh", "-lc", script, "sh", path, encoded])
+
+    def read_bytes(self, container_name: str, path: str) -> bytes:
+        script = 'if [ -f "$1" ]; then base64 "$1"; fi'
+        output = self._exec(container_name, ["/bin/sh", "-lc", script, "sh", path])
+        if not output.strip():
+            return b""
+        return base64.b64decode(output)
+
+    def _exec(self, container_name: str, command: list[str]) -> bytes:
+        container = self._require_container(container_name)
+        try:
+            result = container.exec_run(command, stdout=True, stderr=True)
+        except DockerException as exc:
+            raise RuntimeError(f"container exec failed container={container_name}: {exc}") from exc
+        code = result.exit_code if hasattr(result, "exit_code") else result[0]
+        output = result.output if hasattr(result, "output") else result[1]
+        if code not in (0, None):
+            raise RuntimeError(f"container exec failed container={container_name} code={code}")
+        if isinstance(output, str):
+            return output.encode("utf-8")
+        return output or b""
 
     def _start_existing(self, name: str) -> None:
         LOG.debug("starting container=%s", name)

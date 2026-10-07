@@ -1,0 +1,26 @@
+{
+  "context_bound": 1048576,
+  "currency": "USD",
+  "expires_utc": null,
+  "kind": "deepseek-cache-period-v1",
+  "model_id": "deepseek-flash",
+  "off_peak": {
+    "cache_hit": "0.003",
+    "cache_miss": "0.15",
+    "output": "0.6"
+  },
+  "peak": {
+    "cache_hit": "0.006",
+    "cache_miss": "0.3",
+    "output": "1.2"
+  },
+  "peak_rule": "Mon-Fri UTC [01,04),[06,10), excluding Chinese public holidays",
+  "sources": [
+    "https://api-docs.deepseek.com/quick_start/pricing/",
+    "https://api-docs.deepseek.com/api/create-chat-completion/",
+    "https://api-docs.deepseek.com/quick_start/token_usage/",
+    "https://api-docs.deepseek.com/guides/kv_cache/"
+  ],
+  "verified_utc": "2026-10-04T00:46:21.689321+00:00",
+  "version": "deepseek-official-20261004-stable-v1"
+}

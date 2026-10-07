@@ -164,6 +164,19 @@ class ReasonClaimRequest(BaseModel):
         return text
 
 
+class FactCommitRequest(BaseModel):
+    description: str
+    creator: str
+
+    @field_validator("description", "creator")
+    @classmethod
+    def validate_non_empty_text(cls, value: str) -> str:
+        text = value.strip()
+        if not text:
+            raise ValueError("must not be empty")
+        return text
+
+
 class ConcludeRequest(BaseModel):
     worker: str
     description: str

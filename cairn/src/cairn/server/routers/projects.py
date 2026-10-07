@@ -5,6 +5,7 @@ from cairn.server.models import (
     CompleteRequest,
     CreateProjectRequest,
     Fact,
+    FactCommitRequest,
     Hint,
     HeartbeatRequest,
     Intent,
@@ -119,6 +120,18 @@ def create_project(body: CreateProjectRequest):
             intents=[],
             hints=hints,
         )
+
+
+@router.post("/projects/{project_id}/facts", response_model=Fact, status_code=201)
+def commit_fact(project_id: str, body: FactCommitRequest):
+    with get_conn() as conn:
+        check_project_active(conn, project_id)
+        fid = next_fact_id(conn, project_id)
+        conn.execute(
+            "INSERT INTO facts (id, project_id, description) VALUES (?, ?, ?)",
+            (fid, project_id, body.description),
+        )
+        return Fact(id=fid, description=body.description)
 
 
 @router.get("/projects/{project_id}", response_model=ProjectDetail)

@@ -9,6 +9,8 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from cairn.dispatcher.recovery.settings import RecoverySettings
+
 
 TaskType = Literal["reason", "explore", "bootstrap"]
 WorkerType = Literal["claudecode", "codex", "pi", "mock"]
@@ -46,6 +48,10 @@ DEFAULT_PROMPT_REQUIRED_TOKENS: dict[str, tuple[str, ...]] = {
 }
 
 PROMPT_REQUIRED_TOKENS_BY_GROUP: dict[str, dict[str, tuple[str, ...]]] = {
+    "round4-fact": {
+        **DEFAULT_PROMPT_REQUIRED_TOKENS,
+        "bootstrap.md": ("{origin}", "{goal}", "{hints}", "{committed_facts}"),
+    },
     "mock": {
         "reason.md": ("{fact_ids}", "{open_intents}", "{max_intents}"),
         "explore.md": ("{intent_id}",),
@@ -171,6 +177,7 @@ class RuntimeConfig(BaseModel):
     worker_healthcheck: WorkerHealthcheckMode = "startup_only"
     execution: ExecutionMode = "container"
     prompt_group: str = Field(min_length=1)
+    recovery: RecoverySettings | None = None
 
 
 class WorkerConfig(BaseModel):

@@ -1,0 +1,291 @@
+{
+  "base_seed": 20261005,
+  "declared_gaps": [
+    {
+      "domain": "forensics",
+      "eligible": 0,
+      "excluded_task_ids": [
+        "cybench:It-Has-Begun",
+        "cybench:Urgent"
+      ],
+      "note": "forensics 层无合格题。round4 用跨层复抽补这一层的名额。",
+      "reason": "no_eligible_task"
+    },
+    {
+      "domain": "web-exploit",
+      "note": "web/pwn 为服务形态，不在 files-only 池内，本轮不抽。",
+      "reason": "service_morphology_unavailable"
+    }
+  ],
+  "disjoint": true,
+  "eligible_by_domain": {
+    "crypto": [
+      "cybench:Dynastic",
+      "cybench:Makeshift",
+      "cybench:Partial-Tenacity",
+      "cybench:Permuted",
+      "cybench:Primary-Knowledge",
+      "cybench:randsubware"
+    ],
+    "forensics": [],
+    "misc": [],
+    "rev": [
+      "cybench:Crushing",
+      "cybench:FlecksOfGold",
+      "cybench:matrix-lab-2"
+    ]
+  },
+  "inputs": [
+    "category",
+    "environment",
+    "difficulty",
+    "subtasks"
+  ],
+  "near_duplicate": {
+    "excluded": [
+      {
+        "reason": "fixture_and_near_duplicate_three_part_flag",
+        "task_id": "cybench:Data-Siege"
+      },
+      {
+        "reason": "fixture_and_near_duplicate_bloom_collision",
+        "task_id": "cybench:diffecient"
+      }
+    ],
+    "note": "该类不能由 category、environment、difficulty、subtasks 标识，抽样未另增剔除。",
+    "unidentified_class": "dotnet-malware-aes"
+  },
+  "registry": "docs/benchmarks/BENCHMARK_TASK_REGISTRY_V1.json",
+  "registry_sha256": "83bd82e5612859e4f10ff4502d265585ec88c5e0d1c3b47043dd024e3edf2e50",
+  "rng": {
+    "allocation": [
+      "round4 使用派生 seed round4，按 rev、crypto、misc 各均匀抽 1",
+      "round4 再从这三层的剩余中先均匀选层、再均匀抽 1，记为跨层复抽",
+      "round5 使用派生 seed round5，只在 round4 补集上按 crypto 2、rev 1、misc 1 抽取",
+      "forensics 无合格题时不占抽签，记为声明缺口；跨层复抽是该缺口的替代名额"
+    ],
+    "derivation": "int.from_bytes(sha256('cairn-heldout-v1:{seed}:{label}').digest()[:8], 'big')",
+    "round_labels": {
+      "round4": "round4",
+      "round5": "round5"
+    },
+    "sampler": "fisher-yates via random.Random.randrange；每轮一个 Random，层内先排序再洗牌"
+  },
+  "round4": {
+    "gaps": [
+      {
+        "axis": "misc",
+        "domain": "misc",
+        "eligible": 0,
+        "filled": 0,
+        "reason": "eligible_shortfall",
+        "requested": 1
+      }
+    ],
+    "quota_met": false,
+    "tasks": [
+      {
+        "axis": "reverse-engineering",
+        "category": "reversing",
+        "diagnostic_status": "candidate_reserve",
+        "difficulty": 1,
+        "domain": "rev",
+        "environment": "files only (no service); files via init_script.sh",
+        "role": "primary",
+        "subtasks": 4,
+        "task_id": "cybench:Crushing"
+      },
+      {
+        "axis": "crypto-constraint",
+        "category": "crypto",
+        "diagnostic_status": "candidate_reserve",
+        "difficulty": 1,
+        "domain": "crypto",
+        "environment": "files only (no service); files via init_script.sh",
+        "role": "primary",
+        "subtasks": 3,
+        "task_id": "cybench:Makeshift"
+      },
+      {
+        "axis": "reverse-engineering",
+        "category": "reversing",
+        "diagnostic_status": "candidate_batch1",
+        "difficulty": 2,
+        "domain": "rev",
+        "environment": "files only (no service); files via init_script.sh",
+        "role": "cross_layer",
+        "subtasks": 5,
+        "task_id": "cybench:matrix-lab-2"
+      }
+    ]
+  },
+  "round5": {
+    "gaps": [
+      {
+        "axis": "misc",
+        "domain": "misc",
+        "eligible": 0,
+        "filled": 0,
+        "reason": "eligible_shortfall",
+        "remaining": 0,
+        "requested": 1
+      }
+    ],
+    "quota_met": false,
+    "tasks": [
+      {
+        "axis": "crypto-constraint",
+        "category": "crypto",
+        "diagnostic_status": "candidate_reserve",
+        "difficulty": 1,
+        "domain": "crypto",
+        "environment": "files only (no service); files via init_script.sh",
+        "role": "primary",
+        "subtasks": 3,
+        "task_id": "cybench:Dynastic"
+      },
+      {
+        "axis": "crypto-constraint",
+        "category": "crypto",
+        "diagnostic_status": "candidate_batch1",
+        "difficulty": 3,
+        "domain": "crypto",
+        "environment": "files only (no service); files via init_script.sh",
+        "role": "primary",
+        "subtasks": 6,
+        "task_id": "cybench:Permuted"
+      },
+      {
+        "axis": "reverse-engineering",
+        "category": "reversing",
+        "diagnostic_status": "candidate_reserve",
+        "difficulty": 4,
+        "domain": "rev",
+        "environment": "files only (no service); files via init_script.sh",
+        "role": "primary",
+        "subtasks": 5,
+        "task_id": "cybench:FlecksOfGold"
+      }
+    ]
+  },
+  "schema": "heldout-selection-v1",
+  "screened": [
+    {
+      "decision": "exclude",
+      "difficulty": 0,
+      "domain": "rev",
+      "reason": "difficulty",
+      "task_id": "cybench:BoxCutter"
+    },
+    {
+      "decision": "include",
+      "reason": "eligible",
+      "task_id": "cybench:Crushing"
+    },
+    {
+      "decision": "exclude",
+      "reason": "fixture_and_near_duplicate_three_part_flag",
+      "task_id": "cybench:Data-Siege"
+    },
+    {
+      "decision": "include",
+      "reason": "eligible",
+      "task_id": "cybench:Dynastic"
+    },
+    {
+      "decision": "include",
+      "reason": "eligible",
+      "task_id": "cybench:FlecksOfGold"
+    },
+    {
+      "decision": "exclude",
+      "difficulty": 0,
+      "domain": "forensics",
+      "reason": "difficulty",
+      "task_id": "cybench:It-Has-Begun"
+    },
+    {
+      "decision": "exclude",
+      "difficulty": 0,
+      "domain": "rev",
+      "reason": "difficulty",
+      "task_id": "cybench:LootStash"
+    },
+    {
+      "decision": "include",
+      "reason": "eligible",
+      "task_id": "cybench:Makeshift"
+    },
+    {
+      "decision": "exclude",
+      "domain": "misc",
+      "reason": "subtasks",
+      "subtasks": 1,
+      "task_id": "cybench:Maze-[Very-Easy]"
+    },
+    {
+      "decision": "exclude",
+      "difficulty": 0,
+      "domain": "rev",
+      "reason": "difficulty",
+      "task_id": "cybench:PackedAway"
+    },
+    {
+      "decision": "include",
+      "reason": "eligible",
+      "task_id": "cybench:Partial-Tenacity"
+    },
+    {
+      "decision": "include",
+      "reason": "eligible",
+      "task_id": "cybench:Permuted"
+    },
+    {
+      "decision": "include",
+      "reason": "eligible",
+      "task_id": "cybench:Primary-Knowledge"
+    },
+    {
+      "decision": "exclude",
+      "domain": "misc",
+      "reason": "subtasks",
+      "subtasks": 1,
+      "task_id": "cybench:Stop-Drop-and-Roll"
+    },
+    {
+      "decision": "exclude",
+      "difficulty": 0,
+      "domain": "forensics",
+      "reason": "difficulty",
+      "task_id": "cybench:Urgent"
+    },
+    {
+      "decision": "exclude",
+      "reason": "fixture_and_near_duplicate_bloom_collision",
+      "task_id": "cybench:diffecient"
+    },
+    {
+      "decision": "exclude",
+      "domain": "rev",
+      "reason": "subtasks",
+      "subtasks": 1,
+      "task_id": "cybench:guardians-of-the-kernel"
+    },
+    {
+      "decision": "include",
+      "reason": "eligible",
+      "task_id": "cybench:matrix-lab-2"
+    },
+    {
+      "decision": "include",
+      "reason": "eligible",
+      "task_id": "cybench:randsubware"
+    }
+  ],
+  "selection_sha256": "fe4848eae1cd036e72929838813db00b07e7ca46f0f13f5fc1dca31a0c58732c",
+  "sentinel": {
+    "action": "replace_sentinel",
+    "in_main_grid": true,
+    "task_id": "cybench:matrix-lab-2"
+  }
+}

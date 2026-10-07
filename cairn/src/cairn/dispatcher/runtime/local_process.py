@@ -32,6 +32,7 @@ class LocalProcess:
         env: dict[str, str],
         timeout_seconds: int | None = None,
         term_grace_seconds: int = 5,
+        on_stdout=None,
     ):
         self.command = command
         self.env = env
@@ -46,6 +47,7 @@ class LocalProcess:
         self._timed_out = False
         self._cancel_reason: str | None = None
         self._kill_lock = threading.Lock()
+        self._on_stdout = on_stdout
 
     def start(self) -> None:
         self._process = subprocess.Popen(
@@ -60,7 +62,7 @@ class LocalProcess:
             start_new_session=True,
         )
         self._stdout_thread = threading.Thread(
-            target=self._drain, args=(self._process.stdout, self._stdout_chunks), daemon=True
+            target=self._drain, args=(self._process.stdout, self._stdout_chunks, self._on_stdout), daemon=True
         )
         self._stderr_thread = threading.Thread(
             target=self._drain, args=(self._process.stderr, self._stderr_chunks), daemon=True
@@ -124,10 +126,12 @@ class LocalProcess:
                 process.send_signal(sig)
 
     @staticmethod
-    def _drain(pipe, sink: list[str]) -> None:
+    def _drain(pipe, sink: list[str], on_text=None) -> None:
         try:
             for chunk in iter(lambda: pipe.read(READ_CHUNK_SIZE), ""):
                 sink.append(chunk)
+                if on_text is not None and chunk:
+                    on_text(chunk)
         except (ValueError, OSError):
             pass
         finally:

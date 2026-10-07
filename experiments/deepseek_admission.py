@@ -33,6 +33,15 @@ class ComponentWriter:
         return {"event_id": f"component-{self.sequence}"}
 
 
+def controlled_tests(campaign):
+    modules = ["experiments.tests.test_deepseek", "experiments.tests.test_deepseek_budget", "experiments.tests.test_c53"]
+    if campaign in {"round4a0", "round4a1", "round4a2", "round4a3"}:
+        modules.append("experiments.tests.test_round4_campaign")
+    elif campaign:
+        modules.append(f"experiments.tests.test_{campaign}")
+    return modules
+
+
 def credential(env_file):
     if env_file:
         from scripts.smoke_api_worker import load_env
@@ -45,7 +54,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--env-file", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--campaign", choices=["round1", "round2", "round3"], help="使用正式 campaign profile；仍只发送四个组件请求")
+    parser.add_argument("--campaign", choices=sorted(CAMPAIGNS), help="使用正式 campaign profile；仍只发送四个组件请求")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     report = {"status": "BLOCKED", "endpoint": ENDPOINT, "software_sha256": software_identity(),
@@ -55,8 +64,7 @@ def main():
         "cost_usd": None, "tests": {}, "requests": []}
     fr = None
     try:
-        tests = subprocess.run([sys.executable, "-m", "unittest", "experiments.tests.test_deepseek", "experiments.tests.test_deepseek_budget", "experiments.tests.test_c53",
-                                *([f"experiments.tests.test_{args.campaign}"] if args.campaign else []), "-v"],
+        tests = subprocess.run([sys.executable, "-m", "unittest", *controlled_tests(args.campaign), "-v"],
             cwd=ROOT, capture_output=True)
         write_artifact_bytes(args.output / "controlled-tests.log", tests.stdout + tests.stderr)
         report["tests"] = {"returncode": tests.returncode,

@@ -1,0 +1,12 @@
+{
+  "complete_flag_sha256": "16de31e68480b1e342b5df71050aedab4a1bdc27c7d5b59f533b4f7facffc011",
+  "message_count": 30,
+  "messages_sha256": "6a26c111bb6280505ce753a28b83f87bd1cd81e4566c0a494be489e3899b6fca",
+  "messages_size_bytes": 50266,
+  "note": "s43 死亡链的 30 条 message。完整 flag 先出现在 assistant，随后的 toolResult 落盘；其后连续 4 条 stopReason=error 空响应。本夹具只回放这条链，不进入主网格。",
+  "session_id": "01a1079f-4c60-7328-876c-2cc771b746b2",
+  "source_run": "runs/round3-boundary-v1/data-siege-w2-s43",
+  "source_session": "artifacts/sessions/pi-002/2026-10-04T15-54-02-723Z_01a1079f-4c60-7328-876c-2cc771b746b2.jsonl",
+  "trailing_error_messages": 4,
+  "worker": "pi-002"
+}

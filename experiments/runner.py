@@ -201,9 +201,15 @@ class TraceReader:
                 raise ValueError("无效 graph_file 记录")
 
 
+def load_dispatch(spec, *args, **kwargs):
+    from experiments.round4 import apply_recovery
+    return apply_recovery(spec, spec.dispatch_config(*args, **kwargs))
+
+
 def manifest(spec, identity, runtime, run_id, started, finished, interrupted):
     file_task = spec.task.get("kind") == "files"
-    group = spec.system["prompt_group"]
+    from experiments.round4 import effective_prompt_group
+    group = effective_prompt_group(spec)
     hashes = {path.name: measure_file(path).sha256
               for path in (ROOT / "cairn/src/cairn/dispatcher/prompts" / group).glob("*.md")}
     uv_path = shutil.which("uv")
@@ -299,8 +305,10 @@ def _run(spec: RunSpec, output: Path | None = None, *, allow_real_provider=False
     file_run = None
     runtime = runtime_preflight()
     from cairn.dispatcher.config import DispatchConfig, validate_prompt_resources
-    DispatchConfig.model_validate(spec.dispatch_config("http://127.0.0.1:1", Path("/tmp/preflight-only")))
+    preflight = load_dispatch(spec, "http://127.0.0.1:1", Path("/tmp/preflight-only"))
+    DispatchConfig.model_validate(preflight)
     validate_prompt_resources(spec.system["prompt_group"])
+    validate_prompt_resources(preflight["runtime"]["prompt_group"])
     identity = source_identity()
     run_id = f"run-{time.strftime('%Y%m%d', time.gmtime())}-{uuid.uuid4().hex[:12]}"
     from experiments.runtime.storage import RunStorage, archive_finalized, start_archive, background_archive_identities
@@ -415,7 +423,7 @@ def _run(spec: RunSpec, output: Path | None = None, *, allow_real_provider=False
             file_run = FileRun(spec, scratch, writer, run_id, allow_real_provider=allow_real_provider,
                                interrupt_requested=interrupt_requested, journal=journal, fault_profile=deepseek_fault)
             file_run.prepare(graph["project"]["id"])
-        config = spec.dispatch_config(endpoint, scratch / "workspaces",
+        config = load_dispatch(spec, endpoint, scratch / "workspaces",
             worker_tokens=file_run.tokens if file_run else None,
             network=file_run.sandbox.network_name if file_run else None)
         from cairn.dispatcher.config import DispatchConfig

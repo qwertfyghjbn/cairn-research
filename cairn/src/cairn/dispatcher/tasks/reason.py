@@ -5,12 +5,8 @@ import time
 
 from cairn.dispatcher.config import DispatchConfig, WorkerConfig
 from cairn.dispatcher.contracts import parse_json_output, validate_reason_payload
-from cairn.dispatcher.prompting import (
-    format_fact_ids,
-    format_open_intents,
-    load_prompt,
-    render_prompt,
-)
+from cairn.dispatcher.prompting import format_fact_ids, format_open_intents
+from cairn.dispatcher.recovery.runtime import fact_committer, render_recovery_prompt, start_watch
 from cairn.dispatcher.protocol.client import CairnClient
 from cairn.dispatcher.runtime.cancellation import TaskCancellation
 from cairn.dispatcher.runtime.containers import ContainerManager
@@ -20,6 +16,7 @@ from cairn.dispatcher.tasks.common import (
     cancel_reason,
     did_timeout,
     extract_model_output,
+    injected_outcome,
     preview,
     run_worker_process,
     task_healthcheck_enabled,
@@ -102,8 +99,9 @@ def run_reason_task(
             len(project.hints),
             len(open_intents),
         )
-        prompt = render_prompt(
-            load_prompt(config.runtime.prompt_group, "reason.md"),
+        prompt = render_recovery_prompt(
+            config,
+            "reason.md",
             {
                 "graph_yaml": write_graph_snapshot_reference(
                     container_manager,
@@ -115,6 +113,9 @@ def run_reason_task(
                 "open_intents": format_open_intents(open_intents),
                 "max_intents": str(config.tasks.reason.max_intents),
             },
+            project,
+            container_manager,
+            container_name,
         )
 
         session = driver.prepare_session()
@@ -129,6 +130,12 @@ def run_reason_task(
             timeout_seconds=config.tasks.reason.timeout,
             lease=lease,
             cancellation=cancellation,
+            recovery=start_watch(
+                config,
+                container_manager,
+                container_name,
+                fact_committer(client, project.project.id, worker.name),
+            ),
         )
         execute_ms = int((time.perf_counter() - execute_started) * 1000)
         total_ms = int((time.perf_counter() - task_started) * 1000)
@@ -143,6 +150,9 @@ def run_reason_task(
                 execute_ms,
             )
             return "cancelled"
+        injected = injected_outcome(result)
+        if injected is not None:
+            return injected
         if lease.failure is not None:
             LOG.warning(
                 "heartbeat lost during reason project=%s worker=%s status=%s execute_ms=%s",

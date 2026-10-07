@@ -45,6 +45,8 @@ def preview(text: str, limit: int = LOG_PREVIEW_LIMIT) -> str:
 
 
 def did_timeout(result: ProcessResult) -> bool:
+    if result.injected_failure is not None:
+        return False
     return not result.cancelled and (result.timed_out or result.returncode in (124, 137))
 
 
@@ -83,6 +85,12 @@ def write_graph_snapshot_reference(
     )
 
 
+def injected_outcome(result: ProcessResult) -> str | None:
+    if result.injected_failure is None:
+        return None
+    return "failed:injected_session_failure"
+
+
 def run_worker_process(
     container_manager: ContainerManager,
     container_name: str,
@@ -93,6 +101,7 @@ def run_worker_process(
     timeout_seconds: int,
     lease: HeartbeatLease | None = None,
     cancellation: TaskCancellation | None = None,
+    recovery=None,
 ) -> ProcessResult:
     LOG.info(
         "starting container exec container=%s worker=%s phase=%s timeout=%ss",
@@ -101,19 +110,34 @@ def run_worker_process(
         phase,
         timeout_seconds,
     )
+    holder: dict[str, object] = {}
+
+    def on_stdout(text: str) -> None:
+        process = holder.get("process")
+        try:
+            if recovery is not None and process is not None and recovery.feed_text(text):
+                process.kill()
+        except Exception:
+            LOG.exception("recovery watch failed phase=%s worker=%s", phase, worker.name)
+
     process = container_manager.build_exec_process(
         container_name,
         dict(worker.env),
         argv,
         timeout_seconds=timeout_seconds,
+        on_stdout=None if recovery is None else on_stdout,
     )
+    holder["process"] = process
     process.start()
     if lease is not None:
         lease.attach_process(process)
     if cancellation is not None:
         cancellation.attach_process(process)
     try:
-        return process.communicate(timeout=communicate_timeout(timeout_seconds))
+        result = process.communicate(timeout=communicate_timeout(timeout_seconds))
+        if recovery is not None and recovery.failure is not None:
+            result.injected_failure = recovery.failure
+        return result
     finally:
         if lease is not None:
             lease.attach_process(None)

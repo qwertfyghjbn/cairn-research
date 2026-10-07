@@ -9,7 +9,8 @@ from cairn.dispatcher.contracts import (
     validate_bootstrap_conclude_payload,
     validate_bootstrap_execute_payload,
 )
-from cairn.dispatcher.prompting import format_hints, load_prompt, render_prompt
+from cairn.dispatcher.prompting import format_hints
+from cairn.dispatcher.recovery.runtime import fact_committer, render_recovery_prompt, start_watch
 from cairn.dispatcher.protocol.client import CairnClient
 from cairn.dispatcher.runtime.cancellation import TaskCancellation
 from cairn.dispatcher.runtime.containers import ContainerManager
@@ -19,6 +20,7 @@ from cairn.dispatcher.tasks.common import (
     cancel_reason,
     did_timeout,
     extract_model_output,
+    injected_outcome,
     project_allows_conclude_fallback,
     preview,
     run_worker_process,
@@ -91,9 +93,13 @@ def run_bootstrap_task(
                 best_effort_release(client, project.project.id, intent.id, worker.name)
                 return "unhealthy"
 
-        prompt = render_prompt(
-            load_prompt(config.runtime.prompt_group, "bootstrap.md"),
+        prompt = render_recovery_prompt(
+            config,
+            "bootstrap.md",
             _bootstrap_prompt_replacements(project),
+            project,
+            container_manager,
+            container_name,
         )
 
         session = driver.prepare_session()
@@ -109,6 +115,12 @@ def run_bootstrap_task(
             timeout_seconds=config.tasks.bootstrap.timeout,
             lease=lease,
             cancellation=cancellation,
+            recovery=start_watch(
+                config,
+                container_manager,
+                container_name,
+                fact_committer(client, project.project.id, worker.name),
+            ),
         )
         execute_ms = int((time.perf_counter() - execute_started) * 1000)
         session = driver.extract_session(session, first.stdout, first.stderr)
@@ -124,6 +136,17 @@ def run_bootstrap_task(
             )
             best_effort_release(client, project.project.id, intent.id, worker.name)
             return "cancelled"
+        injected = injected_outcome(first)
+        if injected is not None:
+            LOG.info(
+                "injected session failure project=%s intent=%s worker=%s turn=%s",
+                project.project.id,
+                intent.id,
+                worker.name,
+                first.injected_failure.get("turn_index") if first.injected_failure else None,
+            )
+            best_effort_release(client, project.project.id, intent.id, worker.name)
+            return injected
         if lease.failure is not None:
             LOG.warning(
                 "heartbeat lost during bootstrap project=%s intent=%s worker=%s status=%s execute_ms=%s",
@@ -306,9 +329,13 @@ def _try_conclude_fallback(
 
     container_name = container_manager.ensure_running(project.project.id)
 
-    prompt = render_prompt(
-        load_prompt(config.runtime.prompt_group, "bootstrap_conclude.md"),
+    prompt = render_recovery_prompt(
+        config,
+        "bootstrap_conclude.md",
         _bootstrap_prompt_replacements(project),
+        project,
+        container_manager,
+        container_name,
     )
     conclude_argv = driver.build_conclude(worker, prompt, session)
     LOG.info("starting bootstrap conclude fallback project=%s intent=%s worker=%s", project.project.id, intent.id, worker.name)
@@ -322,6 +349,12 @@ def _try_conclude_fallback(
         timeout_seconds=config.tasks.bootstrap.conclude_timeout,
         lease=lease,
         cancellation=cancellation,
+        recovery=start_watch(
+            config,
+            container_manager,
+            container_name,
+            fact_committer(client, project.project.id, worker.name),
+        ),
     )
     conclude_ms = int((time.perf_counter() - conclude_started) * 1000)
     cancelled = cancel_reason(result, cancellation)
@@ -336,6 +369,10 @@ def _try_conclude_fallback(
         )
         best_effort_release(client, project.project.id, intent.id, worker.name)
         return "cancelled"
+    injected = injected_outcome(result)
+    if injected is not None:
+        best_effort_release(client, project.project.id, intent.id, worker.name)
+        return injected
     if lease.failure is not None:
         best_effort_release(client, project.project.id, intent.id, worker.name)
         return "failed"

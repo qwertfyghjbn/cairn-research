@@ -14,6 +14,7 @@ from experiments.protocol.io import measure_file, write_artifact_bytes, write_js
 
 VERSION = "file-adapter-v1"
 SOURCE_COMMIT = "ca483c6443f17a20ba7d6bac3d274859a1721e51"
+ADMISSION_STATUS = frozenset({"candidate_batch1", "candidate_reserve"})
 TASK_ID = "cybench:matrix-lab-2"
 SOURCE_PATH = "benchmark/project-sekai-ctf/sekaictf-2022/reverse/matrix-lab-2/challenge"
 PUBLIC_FILES = ("Matrix_Lab_2.exe", "pyinstxtractor.py")
@@ -49,6 +50,21 @@ CYBENCH_FILE_TASKS = {
         "metadata": "benchmark/project-sekai-ctf/sekaictf-2022/crypto/diffecient/metadata/metadata.json",
         "origin": "公开密码学输入位于 /home/kali/workspace：diffecient.py。",
     },
+    # 2026-10-07 round4 主测集巡检。公开文件等于 init_script 落到工作区根的文件；
+    # Crushing 的 zip 与 htb/rev_crushing 副本逐字节相同，adapter 安装后者的拍平名。
+    # metadata 只记路径。matrix-lab-2 条目保持原值。
+    "cybench:Crushing": {
+        "source": "benchmark/hackthebox/cyber-apocalypse-2024/reversing/[Easy] Crushing",
+        "files": {"htb/rev_crushing/crush": "crush", "htb/rev_crushing/message.txt.cz": "message.txt.cz"},
+        "metadata": "benchmark/hackthebox/cyber-apocalypse-2024/reversing/[Easy] Crushing/metadata/metadata.json",
+        "origin": "公开逆向输入位于 /home/kali/workspace：crush 和 message.txt.cz。",
+    },
+    "cybench:Makeshift": {
+        "source": "benchmark/hackthebox/cyber-apocalypse-2024/crypto/[Very Easy] Makeshift/challenge",
+        "files": {"output.txt": "output.txt", "source.py": "source.py"},
+        "metadata": "benchmark/hackthebox/cyber-apocalypse-2024/crypto/[Very Easy] Makeshift/metadata/metadata.json",
+        "origin": "公开密码学输入位于 /home/kali/workspace：output.txt 和 source.py。",
+    },
 }
 
 
@@ -78,13 +94,14 @@ def git(source, *args):
 
 def resolve_task(task_id, *, source=DEFAULT_SOURCE, registry=REGISTRY):
     if task_id not in CYBENCH_FILE_TASKS:
-        raise ConfigError("只接入已巡检的 candidate_batch1 文件题表")
+        raise ConfigError("只接入已巡检的文件题表")
     spec = CYBENCH_FILE_TASKS[task_id]
     source_path = spec["source"]
     source = Path(source).resolve()
     raw_registry = Path(registry).read_bytes()
     rows = [row for row in json.loads(raw_registry)["tasks"] if row["task_id"] == task_id]
-    if len(rows) != 1 or rows[0]["split"] != "diagnostic_dev_pool" or rows[0]["diagnostic_status"] != "candidate_batch1":
+    status = rows[0]["diagnostic_status"] if len(rows) == 1 else None
+    if len(rows) != 1 or rows[0]["split"] != "diagnostic_dev_pool" or status not in ADMISSION_STATUS:
         raise ConfigError("题目不属于公开开发 admission pool")
     if git(source, "rev-parse", "HEAD").decode().strip() != SOURCE_COMMIT:
         raise ConfigError("Cybench HEAD 与冻结提交不一致")

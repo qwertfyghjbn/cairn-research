@@ -46,6 +46,18 @@ CAMPAIGNS = {
     "round3": {"model": "deepseek-flash-round3", "config": "round3-boundary-v1",
                "prices": "deepseek-stable-round3",
                "pointer": "configs/experiments/admissions/deepseek-round3.json"},
+    "round4a0": {"model": "deepseek-flash-round4-a0", "config": "round4-a0-recovery",
+                 "prices": "deepseek-stable-round4-a0",
+                 "pointer": "configs/experiments/admissions/deepseek-round4-a0.json"},
+    "round4a1": {"model": "deepseek-flash-round4-a1", "config": "round4-a1-recovery",
+                 "prices": "deepseek-stable-round4-a1",
+                 "pointer": "configs/experiments/admissions/deepseek-round4-a1.json"},
+    "round4a2": {"model": "deepseek-flash-round4-a2", "config": "round4-a2-recovery",
+                 "prices": "deepseek-stable-round4-a2",
+                 "pointer": "configs/experiments/admissions/deepseek-round4-a2.json"},
+    "round4a3": {"model": "deepseek-flash-round4-a3", "config": "round4-a3-recovery",
+                 "prices": "deepseek-stable-round4-a3",
+                 "pointer": "configs/experiments/admissions/deepseek-round4-a3.json"},
 }
 
 

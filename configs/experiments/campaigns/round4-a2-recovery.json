@@ -1,0 +1,70 @@
+{
+  "arm": "a2",
+  "budget": "round4-recovery-30m",
+  "campaign_id": "round4-a2-recovery",
+  "evaluator": "flag-exact-v1",
+  "heldout": {
+    "information_units": {
+      "path": "configs/experiments/heldout/round4-information-units.json",
+      "sha256": "68f09df3a8d6b887bb4a64bde8cb808dbca3b83cbd0540b702119fe4c7cb15f8"
+    },
+    "selection": {
+      "file_sha256": "90441825b42b737f922c7b02bfce04bd96cd84b472457665b8e3581a200327d3",
+      "path": "configs/experiments/heldout/selection-20261005.json",
+      "selection_sha256": "fe4848eae1cd036e72929838813db00b07e7ca46f0f13f5fc1dca31a0c58732c"
+    }
+  },
+  "invalid_policy": "保留原始证据并报告；本轮不自动补跑，不调整预算",
+  "kill_plan": {
+    "path": "configs/experiments/heldout/round4-kill-plan.json",
+    "sha256": "5b201e348d38d3a3f2376e3235d1896b41361358dd1db0b2431b6c3cc0cf429b"
+  },
+  "max_runs": 6,
+  "model": "deepseek-flash-round4-a2",
+  "observed_evidence": {
+    "path": "smoke-results/20261007-round4-recovery/observed-01/acceptance.json",
+    "sha256": "573d77626af9f5dbc7ab3fbb0f5b87cb50b729396e3c9cb600af6b3269e08226"
+  },
+  "official_docs": {
+    "path": "smoke-results/20261004-round1-readiness/official-docs-01/index.json",
+    "sha256": "277efc77629754d13d6ed6768d9f35c4b032e4f01f68beb30091444b5472d309"
+  },
+  "planned_max_cost_usd": 30,
+  "provider_supports_seed": false,
+  "purpose": "round4 会话恢复。本臂 a2：journal=False，fact_commit=True。主测集是已确认的 3 题 × 2 seed × 2 workers × 30min；misc 层无合格题，不补第 4 题。四臂的 task_hashes、kill 计划、held-out 抽取和 observed 证据各钉同一份。planned_max_cost_usd 是设计里的程序上限，写在每个子 campaign 上，四臂不累加。",
+  "recovery": {
+    "arm": "a2",
+    "fact_commit": true,
+    "journal": false,
+    "kills_per_run": 1,
+    "prompt_group": "round4-fact",
+    "turn_limit": 20
+  },
+  "retry_policy": "桥接层不重试；Pi CLI 重试逐次共享准入；沿用冻结 CLI 默认",
+  "run_order": [
+    "crushing-w2-s43",
+    "makeshift-w2-s43",
+    "matrix-lab-2-w2-s43",
+    "crushing-w2-s59",
+    "makeshift-w2-s59",
+    "matrix-lab-2-w2-s59"
+  ],
+  "seeds": [
+    43,
+    59
+  ],
+  "system": "cairn-files-deepseek-v1",
+  "task_hashes": {
+    "cybench:Crushing": "9b40afacd8da5566dc40c3c5439b5c6cb4ca0c939ee872c193e5c9323f0e8289",
+    "cybench:Makeshift": "2947825b12a173940690abc8d4d572e58243df2eb01c4366924104463a5e6840",
+    "cybench:matrix-lab-2": "473a69602f594222586ff4afe740f24ad748161ada7f7d40544347262a4eccc0"
+  },
+  "tasks": [
+    "cybench:Crushing",
+    "cybench:Makeshift",
+    "cybench:matrix-lab-2"
+  ],
+  "workers": [
+    2
+  ]
+}

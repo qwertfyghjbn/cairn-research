@@ -107,6 +107,13 @@ class CairnClient:
             json={"worker": worker},
         )
 
+    def commit_fact(self, project_id: str, creator: str, description: str) -> ApiResult:
+        return self._request_json(
+            "POST",
+            f"/projects/{project_id}/facts",
+            json={"creator": creator, "description": description},
+        )
+
     def conclude(self, project_id: str, intent_id: str, worker: str, description: str) -> ApiResult:
         return self._request_json(
             "POST",

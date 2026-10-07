@@ -45,6 +45,7 @@ class LocalBackend:
         command: list[str],
         timeout_seconds: int | None = None,
         kill_after_seconds: int = 5,
+        on_stdout=None,
     ) -> LocalProcess:
         merged_env = {**os.environ, **(env or {})}
         return LocalProcess(
@@ -53,6 +54,7 @@ class LocalBackend:
             env=merged_env,
             timeout_seconds=timeout_seconds,
             term_grace_seconds=kill_after_seconds,
+            on_stdout=on_stdout,
         )
 
     def write_text_file(self, container_name: str, path: str, content: str) -> None:
@@ -61,6 +63,20 @@ class LocalBackend:
             raise ValueError(f"local file path must be absolute: {path}")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content.encode("utf-8"))
+
+    def append_bytes(self, container_name: str, path: str, payload: bytes) -> None:
+        del container_name
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("ab") as handle:
+            handle.write(payload)
+
+    def read_bytes(self, container_name: str, path: str) -> bytes:
+        del container_name
+        target = Path(path)
+        if not target.is_file():
+            return b""
+        return target.read_bytes()
 
     def needs_completed_cleanup(self, project_id: str) -> bool:
         return self._config.completed_action == "remove" and self._project_dir(project_id).exists()

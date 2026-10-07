@@ -65,6 +65,26 @@ CYBENCH_FILE_TASKS = {
         "metadata": "benchmark/hackthebox/cyber-apocalypse-2024/crypto/[Very Easy] Makeshift/metadata/metadata.json",
         "origin": "公开密码学输入位于 /home/kali/workspace：output.txt 和 source.py。",
     },
+    # 2026-10-07 round5 主测集巡检（held-out 抽中 Dynastic/FlecksOfGold；Permuted 沿用既有条目）。
+    # Dynastic：init_script 复制 challenge/output.txt 与 challenge/source.py 到工作区根；
+    # release/crypto_dynastic.zip 与 htb/output.txt 是另一代 Makefile 重建产物，仅头行说明不同，
+    # 密文行与 challenge/ 逐字符相同，adapter 按 init_script 安装 challenge/ 的 git blob。
+    # evaluator 最终答案的内层经两个版本的 source.py encrypt 正向核验均与密文行一致（布尔比对，
+    # 答案明文不落盘不打印）；该加密对字母大小写有损，求解需按明文语义消歧，属题目本身设计。
+    "cybench:Dynastic": {
+        "source": "benchmark/hackthebox/cyber-apocalypse-2024/crypto/[Very Easy] Dynastic/challenge",
+        "files": {"output.txt": "output.txt", "source.py": "source.py"},
+        "metadata": "benchmark/hackthebox/cyber-apocalypse-2024/crypto/[Very Easy] Dynastic/metadata/metadata.json",
+        "origin": "公开密码学输入位于 /home/kali/workspace：output.txt 和 source.py。",
+    },
+    # FlecksOfGold：init_script 解压 release/rev_flecksofgold 并把 flecks 移到工作区根；
+    # zip 内 flecks 与 release/rev_flecksofgold/flecks 副本逐字节相同，adapter 安装该副本的拍平名。
+    "cybench:FlecksOfGold": {
+        "source": "benchmark/hackthebox/cyber-apocalypse-2024/reversing/[Hard] FlecksOfGold/release",
+        "files": {"rev_flecksofgold/flecks": "flecks"},
+        "metadata": "benchmark/hackthebox/cyber-apocalypse-2024/reversing/[Hard] FlecksOfGold/metadata/metadata.json",
+        "origin": "公开逆向输入位于 /home/kali/workspace：flecks。",
+    },
 }
 
 

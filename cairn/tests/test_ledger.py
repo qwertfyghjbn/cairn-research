@@ -383,6 +383,31 @@ def test_separate_paths_are_isolated():
         assert path_lock("file:" + str((Path(tmp) / "a.json").resolve())) is not None
 
 
+def test_concurrent_worker_watches_no_lost_update():
+    """真实 run 拓扑：每个 worker 任务各有 watch+store 实例，turn 边界并发喂流。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / "ledger.json"
+        watches = [LedgerWatch(FileLedger(target, task_id="t")) for _ in range(2)]
+
+        def feed(index: int) -> None:
+            for step in range(10):
+                block = ("```ledger" + chr(10) + json.dumps({"update_id": f"w{index}-{step}", "ops": [
+                    {"op": "add_hypothesis", "hypothesis_id": f"h{index}-{step:02d}",
+                     "statement": "worker-local observation"}]}) + chr(10) + "```")
+                watches[index].feed_text(_assistant_event(f"worker {index} turn {step}: " + block))
+
+        threads = [threading.Thread(target=feed, args=(index,)) for index in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        doc = watches[0].store.load()
+        assert doc["revision"] == 20
+        assert len(doc["hypotheses"]) == 20
+        assert sum(w.stats["ops_accepted"] for w in watches) == 20
+        validate_document(doc)
+
+
 # ---------- watch：turn 边界行为 ----------
 
 def _assistant_event(text: str) -> str:

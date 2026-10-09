@@ -186,14 +186,24 @@ valid 类。false rejection 仅对 valid 类与"run 内曾被 SUPPORTED"类计�
      台账路径互不相通。
    - **失败恢复**：更新失败（含台账写入失败）只计数记录、产生回执，不杀
      session；Agent 从 parser_receipts 读到拒绝原因后可自行修正重发。
-4. **Extractor 回放校准（零 API，基于证据而非固定门禁）**：round3 diffecient
-   三 seed transcript 为**只读 fixture**（不改历史证据）。建立小规模人工标注
-   样本（每条带原文出处），含正例、负例与模糊事件，按"提出假设 / 真实
-   discriminating test / 不可行否定"三类事件核对 extractor 的漏检与误检；
-   允许 `unknown / ambiguous`，不强制归类。"3/3 提出目标假设、0 次
-   discriminating test、全部 infeasible 否定"是校准的**预期定性参照**，不是
-   通过门禁：自动提取与 round3 人工归因不一致时逐条核查差异，**禁止以题目
-   特异性正则或关键词堆砌凑出三元组**。判定准则优先可解释、可跨题复用。
+4. ✅ **Extractor 回放校准（零 API，已完成）**：round3 diffecient 三 seed
+   transcript 为**只读 fixture**（不改历史证据）。人工标注样本
+   `experiments/analysis/fixtures/round5_extractor_annotations_v1.json`（40 条，
+   逐条带 run/worker/session/消息序号/verbatim 引文；diffecient 三 seed 全覆盖 +
+   Data-Siege 同批次 4 条测试类阳性对照），正例/负例/模糊齐备；extractor
+   `experiments/analysis/hypothesis_extractor.py`（通用语言学标记 + 词干重叠
+   关联，零题目特异词，两臂同规则）；校准 harness
+   `scripts/calibrate_round5_extractor.py`（逐条核对 + 敏感性扫描 + 定性参照
+   对比），报告存 `smoke-results/20261009-round5-extractor-calibration/report.txt`
+   （本地证据目录）。结果：计分条目 33/34（唯一失败 = AT-03 复现类误报，
+   设计预期的已知 FP 模式，两臂共担、分析期语义聚类交叉）；模糊条目 6 条
+   只记录不计分。校准迭代 5 项通用修订与 1 项标注修正（AR-07）均记录于报告
+   的差异核查段；与"3/3 提出、0 次 discriminating test、全部 infeasible 否定"
+   定性参照的差异（原始关联规则输出候选 test >> 0）已逐条核查：候选均为
+   复现/准备/绝望扫掠类调用，非目标假设的判别性检验——**不通过加词修复**，
+   留待分析期语义聚类与人工抽检。冻结单测
+   `experiments/tests/test_hypothesis_extractor.py`（15 项，含真实引语字面量，
+   不依赖未跟踪证据）。
 5. 两个子 campaign `round5-b0-hypothesis` / `round5-b1-hypothesis`
    （diffecient 不入 tasks；held-out 抽取结果、禁词表、台账 schema v2 随
    campaign 冻结）。两臂同一软件身份、同任务/seed/预算/工具/调度；observed

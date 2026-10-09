@@ -45,6 +45,11 @@ def render_recovery_prompt(config, filename: str, replacements: dict[str, str], 
         raise ValueError(
             f"hypothesis_ledger 需要 prompt_group={LEDGER_PROMPT_GROUP}，当前 {config.runtime.prompt_group!r}")
     template = load_prompt(select_prompt_group(arm, config.runtime.prompt_group), filename)
+    if config.runtime.hypothesis_ledger is not None:
+        # 禁词门禁只作用于 B1 静态指令模板（v2.1 A2）：台账内容、任务输入、
+        # 历史消息与工具输出是动态材料，不扫——held-out 题正当含有这些词时，
+        # 扫动态内容会拒绝 Agent 的正当推理记录或令渲染失败。
+        assert_prompt_clean(template)
     values = dict(replacements)
     if "{committed_facts}" in template:
         facts = [] if project is None else project.facts
@@ -54,9 +59,6 @@ def render_recovery_prompt(config, filename: str, replacements: dict[str, str], 
             raise ValueError("模板含 {hypothesis_ledger} 但未配置 hypothesis_ledger")
         values["hypothesis_ledger"] = ledger_replacement(config, manager, container_name)
     text = render_prompt(template, values)
-    if config.runtime.hypothesis_ledger is not None:
-        # 渲染后禁词硬门禁：模板与注入的台账内容一并扫描。
-        assert_prompt_clean(text)
     if recovery is None:
         return text
     return prepend_journal(

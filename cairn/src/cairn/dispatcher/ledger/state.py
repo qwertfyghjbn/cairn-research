@@ -1,11 +1,15 @@
-"""round5 B1 台账的冻结状态机。
+"""round5 B1 台账的冻结状态机（schema v2，amendment A1）。
 
-状态集合与迁移表是预注册设计（ROUND5_HYPOTHESIS_LEDGER_DESIGN.md §3）的逐字实现，
-不允许在实验中途修改。冻结推理规则的结构性保证在这里：
+冻结范围（设计 §3 + 设计 §10 A1）：
+- 状态集合；
+- 进入判定态的证据要求：REFUTED 必须携带 contradicting evidence（核心规则），
+  SUPPORTED 必须携带 supporting evidence；
+- 方法级 INFEASIBLE/FAILED 与 Hypothesis 状态之间无联动边（核心规则）。
 
-- Attempt 的任何迁移都不触碰上层 Hypothesis 的 status（两个状态机无联动边）。
-- REFUTED 是否合法只由 update_hypothesis 的证据约束决定（document.py），
-  方法级 INFEASIBLE/FAILED 在图上不存在通向 REFUTED 的路径。
+v2 放开判定态的脱离：REFUTED→OPEN/SUPPORTED、SUPPORTED→OPEN 在同 op 引用
+至少一条证据时合法（随新证据的合理再判定）；OPEN/DEFERRED 之间自由挂起与
+恢复。v1（提交 7ab1317）曾把 REFUTED 设为终态、SUPPORTED 不可降级，语义
+差异与理由记录在设计文档 §10；本表即 v2 冻结口径。
 """
 
 from __future__ import annotations
@@ -13,15 +17,13 @@ from __future__ import annotations
 HYPOTHESIS_STATES = ("OPEN", "SUPPORTED", "REFUTED", "DEFERRED")
 ATTEMPT_STATES = ("UNTRIED", "RUNNING", "FAILED", "INFEASIBLE", "SUCCESS")
 
-# 迁移表（冻结）：
-# - REFUTED 终态：重开 = 另立新假设（可测量，进 repetition 指标）。
-# - DEFERRED 可恢复（→OPEN/SUPPORTED）或经证据否决（→REFUTED）。
-# - Attempt 的 FAILED/INFEASIBLE/SUCCESS 终态：同一方法重试登记新 attempt。
+# Hypothesis 迁移表（v2 冻结）：判定态可随新证据脱离；进入判定态的证据要求
+# 在 document.py 按目标状态单独强制（REFUTED←contradicting，SUPPORTED←supporting）。
 HYPOTHESIS_TRANSITIONS: dict[str, frozenset[str]] = {
     "OPEN": frozenset({"SUPPORTED", "REFUTED", "DEFERRED"}),
-    "SUPPORTED": frozenset({"REFUTED", "DEFERRED"}),
+    "SUPPORTED": frozenset({"OPEN", "REFUTED", "DEFERRED"}),
     "DEFERRED": frozenset({"OPEN", "SUPPORTED", "REFUTED"}),
-    "REFUTED": frozenset(),
+    "REFUTED": frozenset({"OPEN", "SUPPORTED"}),
 }
 ATTEMPT_TRANSITIONS: dict[str, frozenset[str]] = {
     "UNTRIED": frozenset({"RUNNING", "FAILED", "INFEASIBLE", "SUCCESS"}),
@@ -31,7 +33,8 @@ ATTEMPT_TRANSITIONS: dict[str, frozenset[str]] = {
     "SUCCESS": frozenset(),
 }
 
-TERMINAL_HYPOTHESIS_STATES = frozenset({"REFUTED"})
+# 判定态：进入需要对应证据（冻结核心规则）；脱离（重开）需要引用任意证据。
+JUDGMENT_STATES = frozenset({"SUPPORTED", "REFUTED"})
 TERMINAL_ATTEMPT_STATES = frozenset({"FAILED", "INFEASIBLE", "SUCCESS"})
 CREATION_ATTEMPT_STATES = frozenset({"UNTRIED", "RUNNING"})
 
@@ -42,3 +45,13 @@ def hypothesis_transition_legal(current: str, target: str) -> bool:
 
 def attempt_transition_legal(current: str, target: str) -> bool:
     return target in ATTEMPT_TRANSITIONS.get(current, frozenset())
+
+
+def reopening_requires_evidence(current: str, target: str) -> bool:
+    """从判定态退回 OPEN（重开/降级）必须与证据同 op 提交。
+
+    只查"是否随证据提交"这一结构事实，不判断证据内容；对已积累的历史证据
+    不作数——否则 REFUTED 假设天然带着否决时的 contradicting evidence，
+    该规则形同虚设。
+    """
+    return current in JUDGMENT_STATES and target == "OPEN"

@@ -53,8 +53,9 @@ Each hypothesis you seriously consider must be registered with:
 - Register a hypothesis before deep-diving into it, and check the ledger before re-proposing an idea: if an equivalent hypothesis already exists, continue it instead of duplicating it.
 - Keep `next_discriminating_experiment` set for every `OPEN` hypothesis, and prefer running that experiment over re-deriving the hypothesis from scratch.
 - An attempt marked `INFEASIBLE` or `FAILED` is a statement about that one method only. It does not refute the hypothesis itself, and it never will: "this approach looks too hard or too expensive" is not evidence about the statement.
-- A hypothesis may become `REFUTED` only when you can cite at least one concrete, already-observed fact that conflicts with the hypothesis statement itself. The ledger parser rejects any `REFUTED` update that carries no such contradicting evidence.
-- `REFUTED` hypotheses and finished attempts (`FAILED`, `INFEASIBLE`, `SUCCESS`) are terminal. If genuinely new evidence changes the picture, register a new hypothesis that references what changed.
+- A hypothesis may become `REFUTED` only when you can cite at least one concrete, already-observed fact that conflicts with the hypothesis statement itself. The parser rejects any `REFUTED` update that carries no such contradicting evidence.
+- Hypothesis judgments stay revisable as evidence accumulates: you may reopen or re-judge a hypothesis (for example `REFUTED` back to `OPEN`) by citing at least one concrete observation in the same update. Finished attempts are historical records; to retry a method, register a new attempt.
+- Updating the ledger is optional and at your discretion: emit a block when there is something worth recording - a new hypothesis, a state change with its evidence, a finished attempt. Working, running tools, or thinking without emitting any ledger block is always fine.
 - The ledger keeps history; entries are never deleted.
 
 ## Updating the ledger
@@ -72,7 +73,7 @@ Do not edit the ledger file by hand; the parser rewrites it. Submit updates by e
 
 Constraints the parser enforces:
 - `update_id` must be unique across the whole run; identifiers are short slugs (letters, digits, `.`, `_`, `-`; at most 64 characters).
-- `update_hypothesis` transitions must follow the frozen state machine; `REFUTED` without contradicting evidence and `SUPPORTED` without supporting evidence are rejected. Omitting `status` appends evidence without a transition.
+- `update_hypothesis` transitions must follow the frozen state machine; `REFUTED` without contradicting evidence, `SUPPORTED` without supporting evidence, and reopening a judged hypothesis without citing evidence are rejected. Omitting `status` appends evidence without a transition.
 - Attempts never change the hypothesis status; `FAILED` and `INFEASIBLE` require a `failure_reason`.
 - Every operation is individually accepted or rejected at the end of your turn. Verdicts appear in the ledger under `parser_receipts`; when an update is rejected, read the reason and emit a corrected block in a later message.
 

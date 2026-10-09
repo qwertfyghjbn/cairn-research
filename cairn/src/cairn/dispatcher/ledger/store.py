@@ -1,8 +1,10 @@
 """台账共享文件的原子存储。
 
-单一写者模型：同一次 run 内只有 dispatcher 进程写台账（watch 全部经由
-dispatcher 内的 store），进程内并发由锁串行化。落盘走「临时文件 + 原子
-rename」，读者（模型、下一 session 注入）要么看到完整旧版要么看到完整新版。
+单写者模型：同一次 run 内只有 dispatcher 进程写台账（所有 watch 经由本进程
+的 store 实例）。锁按文件路径注册在模块级——run 内每个 worker 任务各持有
+独立 store 实例，实例级锁锁不住并发 turn 边界，必须共享同一把 per-path 锁，
+否则「读-改-写」交错会静默丢更新。落盘走「临时文件 + 原子 rename」，读者
+（模型、下一 session 注入）要么看到完整旧版要么看到完整新版。
 
 损坏策略：读到不合法文档时把原文件隔离为 *.corrupt-<ns> 并从空台账重建，
 重建事件写进 parser_receipts（reason=ledger_corrupt_reset），分析侧可见。
@@ -24,6 +26,19 @@ from cairn.dispatcher.ledger.document import (
     record_session_summary,
     validate_document,
 )
+
+_PATH_LOCKS: dict[str, threading.Lock] = {}
+_PATH_LOCKS_GUARD = threading.Lock()
+
+
+def path_lock(key: str) -> threading.Lock:
+    """同一路径的所有 store 实例共享一把锁（进程内串行化读-改-写）。"""
+    with _PATH_LOCKS_GUARD:
+        lock = _PATH_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _PATH_LOCKS[key] = lock
+        return lock
 
 
 def encode_document(document: dict) -> bytes:
@@ -50,7 +65,7 @@ class FileLedger:
         self._path = Path(path)
         self._task_id = task_id
         self.last_write_bytes = 0
-        self._lock = threading.Lock()
+        self._lock = path_lock(f"file:{self._path.resolve()}")
 
     def load(self) -> dict:
         with self._lock:
@@ -123,7 +138,7 @@ class ContainerLedger:
         self.path = path
         self._task_id = task_id
         self.last_write_bytes = 0
-        self._lock = threading.Lock()
+        self._lock = path_lock(f"container:{container_name}:{path}")
 
     def _read_bytes(self) -> bytes:
         return self.manager.read_bytes(self.container_name, self.path)

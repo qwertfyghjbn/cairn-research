@@ -1,28 +1,32 @@
 """台账文档 schema 与操作应用（纯函数，无 I/O）。
 
-每个操作产生独立回执（accepted/rejected + 原因码）。冻结规则在此确定性强制：
+每个操作产生独立回执（accepted/rejected + 原因码）。Parser 验证的是基础
+设施正确性：字段类型、引用存在、迁移结构合法、文本有界；证据内容的真实性
+不由 parser 判断。冻结推理规则（设计 §3）在此结构性强制：
 
 1. 方法级 INFEASIBLE/FAILED 不改变上层假设 status（结构上无联动）。
-2. 假设变 REFUTED 必须携带至少一条引用具体已观察事实的 contradicting evidence。
-3. SUPPORTED 必须携带至少一条 supporting evidence。
-4. 文本字段过禁词表即拒绝，防止台账变成跨 session 的领域提示通道。
+2. 假设变 REFUTED 必须同 op 携带至少一条 contradicting evidence；
+   变 SUPPORTED 必须同 op 携带至少一条 supporting evidence。
+3. 从判定态（SUPPORTED/REFUTED）退回 OPEN 必须同 op 引用任意证据
+   （v2 amendment A1：判定可随新证据修正）。
+4. 台账内容不做过预设的关键词过滤——领域禁词门禁只作用于 B1 静态指令
+   模板（设计 §10 A2），Agent 的正当推理记录不受词表审查。
 """
 
 from __future__ import annotations
 
 import re
 
-from cairn.dispatcher.ledger.prompt import scan_forbidden_terms
 from cairn.dispatcher.ledger.state import (
     ATTEMPT_STATES,
     CREATION_ATTEMPT_STATES,
     HYPOTHESIS_STATES,
-    TERMINAL_HYPOTHESIS_STATES,
     attempt_transition_legal,
     hypothesis_transition_legal,
+    reopening_requires_evidence,
 )
 
-LABEL = "hypothesis-ledger-v1"
+LABEL = "hypothesis-ledger-v2"
 IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 MAX_TEXT_CHARS = 2000
 RECEIPT_LIMIT = 64
@@ -125,7 +129,6 @@ def _bounded_text(value: object, field: str) -> str:
         raise _Reject("invalid_field", f"{field} 不能为空白")
     if len(value) > MAX_TEXT_CHARS:
         raise _Reject("text_too_long", f"{field} 超过 {MAX_TEXT_CHARS} 字符")
-    _assert_clean(value, field)
     return value
 
 
@@ -133,12 +136,6 @@ def _optional_text(value: object, field: str) -> str | None:
     if value is None:
         return None
     return _bounded_text(value, field)
-
-
-def _assert_clean(text: str, field: str) -> None:
-    terms = scan_forbidden_terms(text)
-    if terms:
-        raise _Reject("forbidden_term", f"{field} 含禁词 {terms[0]!r}")
 
 
 class _Reject(Exception):
@@ -228,13 +225,7 @@ def _payload_level_receipt(document: dict, payload: object, *, now_ns: int) -> d
 
 def record_session_summary(document: dict, *, session_id: str, conclusion: str, now_ns: int) -> dict:
     text = conclusion[:SESSION_SUMMARY_CHARS]
-    terms = scan_forbidden_terms(text)
-    if terms:
-        # 结论摘要是注入材料，含禁词时保留原文但注记，供分析与回执审计。
-        row = {"session_id": session_id, "conclusion": text, "recorded_ns": now_ns,
-               "note": "forbidden_term_present", "term": terms[0]}
-    else:
-        row = {"session_id": session_id, "conclusion": text, "recorded_ns": now_ns}
+    row = {"session_id": session_id, "conclusion": text, "recorded_ns": now_ns}
     next_document = _copy_document(document)
     next_document["sessions"] = (next_document["sessions"] + [row])[-SESSION_SUMMARY_LIMIT:]
     return next_document
@@ -290,9 +281,8 @@ def _op_update_hypothesis(document: dict, op: dict, *, now_ns: int) -> None:
     contradicting = _evidence_list(op.get("contradicting_evidence"), "contradicting_evidence")
     status = op.get("status")
     if status is None:
-        # 证据追加路径：不迁移状态。REFUTED 假设只读。
-        if hypothesis["status"] in TERMINAL_HYPOTHESIS_STATES:
-            raise _Reject("refuted_hypothesis_readonly", "REFUTED 假设不可再追加证据；确有新证据时另立新假设")
+        # 证据追加路径：不迁移状态，对任何当前状态（含判定态）开放。
+        # 台账是记录，向已判定假设补充观察不需要 parser 许可。
         if not supporting and not contradicting:
             raise _Reject("invalid_field", "无 status 时必须至少携带一条证据")
     else:
@@ -300,13 +290,17 @@ def _op_update_hypothesis(document: dict, op: dict, *, now_ns: int) -> None:
             raise _Reject("invalid_field", f"status 必须是 {HYPOTHESIS_STATES} 之一")
         if not hypothesis_transition_legal(hypothesis["status"], status):
             raise _Reject("illegal_transition", f"{hypothesis['status']} → {status} 不在冻结迁移表内")
-        # 冻结规则：REFUTED 只能由与假设本身矛盾的具体证据触发。
+        # 冻结规则：进入判定态必须同 op 携带对应证据。
         if status == "REFUTED" and not contradicting:
             raise _Reject("refuted_requires_contradicting_evidence",
                           "REFUTED 必须携带至少一条引用具体已观察事实的 contradicting_evidence")
         if status == "SUPPORTED" and not supporting:
             raise _Reject("supported_requires_supporting_evidence",
                           "SUPPORTED 必须携带至少一条 supporting_evidence")
+        # v2 A1：从判定态退回 OPEN（重开/降级）必须同 op 引用证据。
+        if reopening_requires_evidence(hypothesis["status"], status) and not supporting and not contradicting:
+            raise _Reject("reopen_requires_evidence",
+                          f"{hypothesis['status']} → OPEN 必须同 op 携带支持重开的证据")
     _append_evidence(hypothesis["supporting_evidence"], supporting)
     _append_evidence(hypothesis["contradicting_evidence"], contradicting)
     if status is not None:
@@ -324,8 +318,6 @@ def _evidence_list(value: object, field: str) -> list[str]:
 
 def _op_register_attempt(document: dict, op: dict, *, now_ns: int) -> None:
     hypothesis = _hypothesis(document, op.get("hypothesis_id"))
-    if hypothesis["status"] in TERMINAL_HYPOTHESIS_STATES:
-        raise _Reject("refuted_hypothesis_readonly", "REFUTED 假设不可登记新 attempt")
     attempt_id = _identifier(op.get("attempt_id"), "attempt_id")
     if any(attempt_id in hypothesis["attempts"] for hypothesis in document["hypotheses"].values()):
         raise _Reject("duplicate_attempt_id", f"attempt {attempt_id} 已存在（attempt_id 全局唯一）")
@@ -356,10 +348,15 @@ def _op_update_attempt(document: dict, op: dict, *, now_ns: int) -> None:
     if not attempt_transition_legal(attempt["status"], status):
         raise _Reject("illegal_transition", f"{attempt['status']} → {status} 不在冻结迁移表内")
     reason = op.get("failure_reason")
-    if status in ("FAILED", "INFEASIBLE"):
+    if status == "INFEASIBLE":
+        # "不可行"正是 round3 待测失败模式的载体：声明必须同时写下依据，
+        # 这是被测机制的一部分，不是 parser 对推理内容的裁判。
         if reason is None:
-            raise _Reject("missing_failure_reason", f"{status} 必须携带 failure_reason")
+            raise _Reject("missing_failure_reason", "INFEASIBLE 必须携带 failure_reason")
         reason = _bounded_text(reason, "failure_reason")
+    elif status == "FAILED":
+        # 失败原因尽量记录但不强制——方法可能就是"没跑通"，逼编理由反而制造噪声。
+        reason = _optional_text(reason, "failure_reason")
     elif reason is not None:
         raise _Reject("failure_reason_not_allowed", f"{status} 不接受 failure_reason")
     # 冻结规则的结构性体现：attempt 终态不写 hypothesis.status。
@@ -371,8 +368,6 @@ def _op_update_attempt(document: dict, op: dict, *, now_ns: int) -> None:
 
 def _op_set_next_experiment(document: dict, op: dict, *, now_ns: int) -> None:
     hypothesis = _hypothesis(document, op.get("hypothesis_id"))
-    if hypothesis["status"] in TERMINAL_HYPOTHESIS_STATES:
-        raise _Reject("refuted_hypothesis_readonly", "REFUTED 假设无需 next discriminating experiment")
     experiment = _optional_text(op.get("next_discriminating_experiment"), "next_discriminating_experiment")
     hypothesis["next_discriminating_experiment"] = experiment
     hypothesis["updated_ns"] = now_ns

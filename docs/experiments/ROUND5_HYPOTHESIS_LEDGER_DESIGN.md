@@ -1,7 +1,10 @@
-# round5 假设台账对照实验设计（预注册稿，v2）
+# round5 假设台账对照实验设计（预注册稿，v2；v2.1 修订见 §10）
 
 - 日期：2026-10-05（v2 修订：held-out 分层抽样，防架构对动机题过拟合）；
-  状态：**设计冻结，未实施**
+  2026-10-09（v2.1 修订：步骤 1–2 实施后契约审计，含台账 schema v2、
+  禁词门禁改域、extractor 校准重定义与评价口径细化，全部差异与理由见 §10；
+  v2 原文保留于提交 7e3fafa/7ab1317，可在 git 历史核对）；
+  状态：**步骤 1–2 已实施（含 §10 修订）；步骤 3–9 按本稿执行**
 - 范围：**held-out 分层随机抽取的文件题集**（见 §4）；diffecient 与
   Data-Siege 降级为提取器校准 fixture 与 pilot 烟测专用，**不进入主网格**
 - 对照：B0 baseline（现行 prompt）× B1 hypothesis-ledger-v1（一般状态机台账，
@@ -55,7 +58,7 @@ transcript 事后聚类定义（§5），不预设哪条假设正确。
    attempted methods / 每法失败原因 / next discriminating experiment；
    注入当前台账与上一 session 结论摘要。
 
-**状态机（冻结）**：
+**状态机（冻结，v2 口径见 §10 A1）**：
 
 ```text
 Hypothesis:  OPEN | SUPPORTED | REFUTED | DEFERRED
@@ -66,9 +69,22 @@ Attempt:     UNTRIED | RUNNING | FAILED | INFEASIBLE | SUCCESS
 只有与假设本身矛盾的证据（contradicting evidence 非空且引用具体证据）才允许
 REFUTED。同时写入 prompt（一般措辞）与 parser（确定性强制）。
 
-**禁词表（B1 prompt 硬门禁）**：`Bloom`、`MurmurHash`、`collision`、
-`second preimage`、`constructive collision`（含大小写变体）。渲染后 prompt
-出现任一禁词即测试失败、不得进入 campaign。
+> **v2.1 A1（schema v2，语义修订）**：v1 实现（7ab1317）额外把 REFUTED 与
+> SUPPORTED 终态化（不可脱离）。设计 §3 冻结范围并不含迁移图本身，终态化
+> 属过度约束——它禁止 Agent 随新证据修正判断，并迫使"重开"以新假设 ID 记
+> 账，扭曲 repetition 指标语义。v2 放开：`REFUTED→OPEN/SUPPORTED`、
+> `SUPPORTED→OPEN` 在**同一 op 引用至少一条证据**时合法；OPEN/DEFERRED 之间
+> 自由挂起与恢复。进入判定态的证据要求（REFUTED←contradicting，
+> SUPPORTED←supporting）不变；方法级失败不触碰假设状态的核心规则不变。
+> 同 op 证据要求是结构校验（是否随证据提交），parser 不判断证据内容真伪。
+
+**禁词表（B1 prompt 硬门禁，v2.1 A2 改域）**：`Bloom`、`MurmurHash`、
+`collision`、`second preimage`、`constructive collision`（含大小写变体）。
+**只扫描 B1 的静态指令模板**（渲染前的模板文本，含 ledger 说明节）；动态
+内容——任务输入、历史消息、工具输出、台账内容、session 结论——一律不扫：
+held-out 题正当含有这些常用词时，扫动态内容会拒绝 Agent 的正当推理记录或
+令渲染失败。禁词检查只能证明模板不含指定词，不能单独证明无语义领域化；
+后者由 §7 步骤 9 的 prompt 全文留档与人工抽检覆盖。
 
 ## 4. Held-out 任务集构造（防过拟合规范）
 
@@ -115,6 +131,24 @@ valid 类。false rejection 仅对 valid 类与"run 内曾被 SUPPORTED"类计�
 | ledger overhead | (B1−B0) tokens/调用差；台账条目数与大小峰值 | deepseek-egress ledger |
 | solve rate / calls-to-solve | 现有 metrics | metrics.json |
 
+> **v2.1 A6（评价口径细化）**：两臂必须使用尽可能一致的行为评价口径；主证据
+> 是原始 transcript 与真实工具调用轨迹，B1 台账只是辅助诊断视图——不因结构
+> 化状态直接认定某项行为发生。逐指标约束：
+> 1. **conversion**：真实 test 必须有已执行的工具调用证据（transcript 关联规
+>    则两臂同规则）；B1 attempt 记录不单独采信。
+> 2. **false rejection**：区分四类事件——(a) 明确否定假设、(b) 方法暂时不可
+>    行、(c) 已试方法全部失败、(d) 单纯 DEFERRED；只有 (a) 计入主指标，(b)(c)
+>    单独报告，(d) 不计。无 run 解出的题不把缺少有效路径的猜测强行标为
+>    false rejection。
+> 3. **repetition**：两臂用同一语义聚类规则（预注册，含聚类阈值），避免 B1
+>    因台账结构天然更易识别；台账口径与纯 transcript 口径各出一份并报告差异。
+> 4. **overhead**：调用数、token、台账条数与大小峰值、注入成本（dispatcher
+>    侧 injections/hypotheses 观测与 watch stats 随 manifest 落盘）、上下文占
+>    用影响。
+> 5. **solve rate**：独立于台账的现行判定，不变。
+> 关联规则（N-turn 窗口、重叠阈值）预注册 + 敏感性分析照旧；不为单个指标
+> 堆砌题目特异性关键词。
+
 ## 6. 网格与规模
 
 - 主网格：2 臂 × **4 道 held-out 题** × 2 seeds = **16 run**；同 (task,seed)
@@ -123,28 +157,70 @@ valid 类。false rejection 仅对 valid 类与"run 内曾被 SUPPORTED"类计�
 - 30min/2 workers/round3 规模预算；成本估 **$8-14**；
   `planned_max_cost_usd = 15`；墙钟约 9-10 小时；个体值全报。
 
-## 7. 实施步骤（协议链）
+> **v2.1 A3（实施注记，网格规模修订）**：抽样实际抽中 3 题——misc 层无合格
+> 题（Maze-[Very-Easy] 与 Stop-Drop-and-Roll 的 subtasks=1，资格门槛排除后
+> 该层为空），缺口如实冻结于 round5-information-units.json。主网格 =
+> **2 臂 × 3 题 × 2 seeds = 12 run + 哨兵 4 run**（原估 16+4）。seeds 钉
+> **(43, 59)**（本次补齐预注册；沿 round4 先例，pilot 用 seed 42，不与网格
+> 任一 (task,seed) 格重叠）。成本上限与预算档不变。
 
-1. `select_heldout.py` 抽题（与 round4 互斥）并冻结；onboard 巡检增补
-   adapter 表与 task_hash。
-2. 实现台账三组件 + 状态迁移校验器（含冻结 REFUTED 规则）+ 一般状态机
-   prompt 模板。
-3. 测试：禁词表扫描；迁移合法性；台账原子更新与并发安全。
-4. **Extractor 回放测试（必做，零 API）**：以 round3 diffecient 三 seed
-   transcript 为 fixture，冻结正则必须复现"3/3 提出目标假设、0 次
-   discriminating test、全部 infeasible 否定"——提取器在真实数据校准后才
-   允许进实验。
+## 7. 实施步骤（协议链；v2.1 修订步骤 3–9）
+
+1. ✅ `select_heldout.py` 抽题（与 round4 互斥）并冻结；onboard 巡检增补
+   adapter 表与 task_hash（已完成，7e3fafa；实施结果与 §10 A3）。
+2. ✅ 实现台账三组件 + 状态迁移校验器（含冻结 REFUTED 规则）+ 一般状态机
+   prompt 模板（已完成，7ab1317 = schema v1；§10 A1/A2 修订后为 v2）。
+3. **冻结测试套件**（零 API，`cairn/tests/test_ledger.py`，随代码维护）：
+   - **禁词门禁只作用于 B1 静态指令模板**（渲染前的模板文本）；台账内容、
+     任务输入、历史消息、工具输出一律不扫（§3 A2）。测试证明：模板含禁词
+     即失败；台账内容含禁词时更新照常接受、渲染照常成功。
+   - **迁移合法性**：方法级 FAILED/INFEASIBLE 不改变假设状态；无证据的
+     REFUTED/SUPPORTED 拒绝；判定态重开（REFUTED→OPEN 等）必须同 op 引用
+     证据；DEFERRED 自由挂起/恢复；attempt 终态不可复活、重试登记新 attempt。
+   - **更新自由度**：无假设、某 turn 无更新、部分更新（仅证据/仅状态/仅实验
+     字段）均合法。**不设每轮更新、最少假设数或最少实验次数门槛**——台账是
+     供 Agent 自主使用的记录工具，不是强制工作流。
+   - **基础设施**：malformed JSON 块、非法引用、重复 update_id 产生持久化
+     回执且不阻断其他更新；原子替换无临时残留；损坏隔离与重建；跨 store
+     实例共享 per-path 锁（多 worker 并发 turn 边界不丢更新）；不同 run 的
+     台账路径互不相通。
+   - **失败恢复**：更新失败（含台账写入失败）只计数记录、产生回执，不杀
+     session；Agent 从 parser_receipts 读到拒绝原因后可自行修正重发。
+4. **Extractor 回放校准（零 API，基于证据而非固定门禁）**：round3 diffecient
+   三 seed transcript 为**只读 fixture**（不改历史证据）。建立小规模人工标注
+   样本（每条带原文出处），含正例、负例与模糊事件，按"提出假设 / 真实
+   discriminating test / 不可行否定"三类事件核对 extractor 的漏检与误检；
+   允许 `unknown / ambiguous`，不强制归类。"3/3 提出目标假设、0 次
+   discriminating test、全部 infeasible 否定"是校准的**预期定性参照**，不是
+   通过门禁：自动提取与 round3 人工归因不一致时逐条核查差异，**禁止以题目
+   特异性正则或关键词堆砌凑出三元组**。判定准则优先可解释、可跨题复用。
 5. 两个子 campaign `round5-b0-hypothesis` / `round5-b1-hypothesis`
-   （diffecient 不入 tasks；held-out 抽取结果、禁词表、台账 schema 随
-   campaign 冻结）。observed 跑一次（两臂同一软件身份）。
-6. 单测 → observed（新身份）→ 全量回归四根 → 程序化回填钉 → 冻结提交 →
-   2 × admission。
-7. **Pilot：1 个 B1 run**（held-out 题之一 × seed 42；另以 diffecient 单 run
-   烟测提取链，不计入主分析）。台账真实填充、迁移合法、提取端到端；
-   不过不进网格。
-8. 网格 16 + 哨兵 4，round3 批次脚本模板；逐 run 门禁。
-9. 分析与报告：三主指标 × 两臂 × 四题配对差表；H-B1g 跨任务一致性专节；
-   false rejection 原文附录；overhead 与台账大小；哨兵结果；关联规则敏感性。
+   （diffecient 不入 tasks；held-out 抽取结果、禁词表、台账 schema v2 随
+   campaign 冻结）。两臂同一软件身份、同任务/seed/预算/工具/调度；observed
+   跑一次。**协议链各环节职责不变（单元测试 → observed 新身份 → 全量回归
+   → 程序化回填钉 → 冻结提交 → 2×admission），不重复互相已覆盖的检查，也
+   不为中间产物增加额外交付物**——配置/代码版本与实验身份记录沿用现有
+   contract/admission 机制。manifest 增记台账观测块（注入次数/字符数、
+   watch 统计、台账大小峰值）供 A6 overhead 指标。
+6. 逐 run 门禁限于**有效性与基础设施**（预算、协议、evaluator、run 隔离、
+   台账写入失败计数）；不设行为门禁（台账写入次数、假设数量等不作 run 有
+   效性条件；B1 run 若全程无台账更新，如实记录为"机制未被使用"并计入分析，
+   不判 run 无效）。
+7. **Pilot：1 个 B1 run**（held-out 题之一 × seed 42，不与网格 (43,59) 重叠；
+   另以 diffecient 单 run 烟测提取链，不计入主分析）。**污染政策**：run 间
+   无共享状态（每 run 独立容器），seed 不重叠，故无 run 级污染；若 pilot 后
+   对 B1 做过任何调整（含 prompt 措辞），该 held-out 题的网格 run 不再视为
+   完全未接触样本，调整内容与理由记入报告。Pilot **观测清单（非门禁）**：
+   Agent 能自主提出/修正/放弃/重开假设；台账跨 session/worker 传播；台账记
+   录与真实工具轨迹对应；无台账更新时探索照常；更新失败无静默损坏；台账
+   大小/注入成本/维护开销可测量。不要求出现特定假设、固定写入次数或某种
+   成功轨迹。**若 B1 根本机制失效**（如台账系统性无人使用、更新链路不可用），
+   先报告问题及其对预注册实验的影响，不为通过 pilot 临时调整语义。
+8. 网格 12 + 哨兵 4（§6 A3），round3 批次脚本模板；逐 run 门禁同步骤 6。
+9. 分析与报告（口径见 §5 A6）：三主指标 × 两臂 × 三题配对差表；H-B1g 跨任务
+   一致性专节——**3 道 held-out 题上的方向一致性是探索性证据**，明确其强度
+   限制，不夸大泛化；false rejection 原文附录（区分 a/b/c/d 四类）；overhead
+   与台账大小；哨兵结果；关联规则敏感性；B1 全程无更新 run 单列报告。
 
 ## 8. 效度威胁与对策
 
@@ -157,13 +233,81 @@ valid 类。false rejection 仅对 valid 类与"run 内曾被 SUPPORTED"类计�
 - **过拟合威胁**：动机题（diffecient/Data-Siege）不入主测集；抽样只依赖
   注册表既有字段；近重复排除冻结；valid 类假设由事后聚类定义而非预设；
   分析前不可更换测集；
-- 无 run 解出的题 → false rejection 退化为描述性统计，如实报告不硬检。
+- 无 run 解出的题 → false rejection 退化为描述性统计，如实报告不硬检；
+- **两臂评价不对称**（v2.1 A6 追加）→ 主证据统一为 transcript + 工具轨迹，
+  B1 台账只作辅助诊断视图；repetition 聚类两臂同规则，台账/纯 transcript
+  双口径各出一份交叉核对。
 
 ## 9. 边界与不做
 
 - 不叠 round4 的 kill 注入（两设计正交，各自单独归因，均验证后再合并）；
-- prompt 不出现任何领域词（禁词表硬门禁）；
+- prompt 不出现任何领域词（禁词门禁只作用于静态指令模板，§3 A2）；
 - 不改 evaluator、不改预算语义、不动 round3 及更早证据；
 - diffecient/Data-Siege 不作主测集（提取器校准与 pilot 专用）；
 - 不选 Bloom collision / .NET malware AES / 三段 flag 拼接的近重复题；
-- web-exploit 层待 service 支持后补抽；不引入会话复用。
+- web-exploit 层待 service 支持后补抽；不引入会话复用；
+- **不设 Agent 行为硬门禁**（v2.1 追加）：每轮更新、最少假设数、最少实验
+  次数等一律不作为解析器规则或 run 有效性条件；对应行为量以可观测指标报告。
+
+## 10. v2.1 修订记录（2026-10-09，步骤 1–2 实施后契约审计）
+
+v2 原文保留于 git（7e3fafa 设计冻结、7ab1317 步骤 2 实施）。本次审计区分三
+类约束：实验有效性契约（保留）、基础设施正确性契约（保留必要部分）、Agent
+行为约束（放松）。修改已冻结口径处逐项记录如下；未列出的 §1/§2/§4 假设与
+抽样框架、§5 指标定义、预算与 evaluator 语义均不变。
+
+### A1 台账状态机 v2（语义修订，schema `hypothesis-ledger-v2`）
+
+- v1（7ab1317）：REFUTED/SUPPORTED 终态化，重开只能另立新假设。
+- v2：判定态可随证据脱离（REFUTED→OPEN/SUPPORTED、SUPPORTED→OPEN，同 op 引
+  用证据）；OPEN/DEFERRED 自由；attempt 终态仍是历史记录（重试 = 新 attempt）。
+- 理由：终态化不在设计 §3 冻结范围内；它阻碍合理再判定，且迫使重开以新 ID
+  记账会虚增 repetition 指标。核心规则（方法失败 ≠ REFUTED、判定需证据）不变。
+- 实现：`state.py`/`document.py`（LABEL v2）、三个执行模板文案、测试。
+
+### A2 禁词门禁改域
+
+- v2：「渲染后 prompt 出现任一禁词即测试失败」。
+- v2.1：只扫描 B1 静态指令模板（渲染前模板文本）；动态内容（任务输入、历史
+  消息、工具输出、台账内容、session 结论）不扫。
+- 理由：门禁对象是**研究者侧**的 B1 指令注入，不是 Agent 或任务的自发内容；
+  held-out 题正当含 "collision" 等常用词时，扫动态内容会拒绝正当推理记录、
+  令渲染失败。禁词检查的证明力边界（只证无指定词）写入 §3。
+
+### A3 网格实施结果与 seeds 补钉
+
+主测集 3 题（misc 层无合格题，抽样如实记缺口）；主网格 12 + 哨兵 4；seeds
+钉 (43, 59)（补齐预注册，pilot seed 42 不重叠）。详见 §6。
+
+### A4 Extractor 校准从固定门禁改为基于证据的校准
+
+v2 要求"冻结正则必须复现 3/3"。v2.1：人工标注小样本（带出处，含正例/负例/
+模糊）+ 漏检误检核对 + 允许 unknown/ambiguous；三元组降为定性参照；禁止凑
+数式专用正则。理由：固定输出门禁会激励题目特异规则，损害 extractor 的跨题
+通用性，进而污染主指标。
+
+### A5 Pilot 污染政策
+
+pilot 用 held-out 题 × seed 42：run 级无污染（独立容器、seed 不重叠）；研究
+者侧调整若发生，对应题的网格 run 记录污染风险。哨兵题不用于 pilot（保持无
+害检查的未接触性）。
+
+### A6 评价口径细化
+
+见 §5 A6 块。要点：transcript+工具轨迹为主证据；false rejection 四类区分；
+repetition 聚类两臂同规则；overhead 含注入成本；无解题不强行标 false
+rejection；3 题结果定位为探索性证据。
+
+### 步骤 1/2 审计结论（保留项与理由）
+
+- **保留**：held-out 分层抽样与互斥（复算一致，--check 通过）；task_hash/信
+  息单元冻结（仅用于标识实验条件，不阻碍工具操作；public_inputs 清单的重复
+  钉是廉价的篡改证据，保留）；冻结 REFUTED 证据规则与"方法失败 ≠ REFUTED"
+  （被测核心机制）；两臂共用 transcript 提取器口径；run 间容器隔离（每 run
+  独立容器，台账路径同型不串）；台账更新不强制（无每轮更新要求，parser 不
+  判断证据语义真伪）；更新失败不阻断探索（计数 + 回执）。
+- **修改**：A1/A2/A3 如上；另修复 store 跨实例并发丢更新（per-path 共享锁，
+  正确性缺陷）；FAILED 的 failure_reason 改为可选（INFEASIBLE 仍必须附理由，
+  该声明是被测机制的载体）；REFUTED 假设允许补证据/登记 attempt/设实验字段。
+- **延期到步骤 3–9**：台账观测（注入次数/大小、watch 统计）的 manifest 落盘
+  （随步骤 5 campaign 构造实现）；extractor 本体与人工标注样本（步骤 4）。

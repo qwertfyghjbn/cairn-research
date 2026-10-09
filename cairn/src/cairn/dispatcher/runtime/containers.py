@@ -211,6 +211,24 @@ class ContainerManager:
         script = 'mkdir -p -- "$(dirname -- "$1")" && printf %s "$2" | base64 -d >> "$1"'
         self._exec(container_name, ["/bin/sh", "-lc", script, "sh", path, encoded])
 
+    def replace_file(self, container_name: str, path: str, content: str) -> None:
+        """临时文件 + 原子 rename：读者要么看到完整旧版，要么看到完整新版。"""
+        target = PurePosixPath(path)
+        if not target.is_absolute() or target.name in ("", ".", ".."):
+            raise ValueError(f"container file path must be absolute: {path}")
+        temporary = str(target.parent / ("." + target.name + ".new"))
+        self.write_text_file(container_name, temporary, content)
+        script = (
+            'python3 -c "import os,sys;'
+            "fd=os.open(sys.argv[1],os.O_RDONLY);os.fsync(fd);os.close(fd);"
+            'os.replace(sys.argv[1],sys.argv[2])" "$1" "$2"'
+        )
+        self._exec(container_name, ["/bin/sh", "-lc", script, "sh", temporary, path])
+
+    def move_file(self, container_name: str, source: str, destination: str) -> None:
+        script = 'mkdir -p -- "$(dirname -- "$2")" && mv -- "$1" "$2"'
+        self._exec(container_name, ["/bin/sh", "-lc", script, "sh", source, destination])
+
     def read_bytes(self, container_name: str, path: str) -> bytes:
         script = 'if [ -f "$1" ]; then base64 "$1"; fi'
         output = self._exec(container_name, ["/bin/sh", "-lc", script, "sh", path])

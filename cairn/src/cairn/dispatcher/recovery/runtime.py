@@ -35,14 +35,28 @@ def open_journal(settings: RecoverySettings, manager, container_name: str) -> Jo
 
 
 def render_recovery_prompt(config, filename: str, replacements: dict[str, str], project, manager, container_name: str) -> str:
+    from cairn.dispatcher.ledger.prompt import assert_prompt_clean
+    from cairn.dispatcher.ledger.runtime import PROMPT_GROUP as LEDGER_PROMPT_GROUP
+    from cairn.dispatcher.ledger.runtime import ledger_replacement
+
     recovery = config.runtime.recovery
     arm = None if recovery is None else recovery.arm
+    if config.runtime.hypothesis_ledger is not None and config.runtime.prompt_group != LEDGER_PROMPT_GROUP:
+        raise ValueError(
+            f"hypothesis_ledger 需要 prompt_group={LEDGER_PROMPT_GROUP}，当前 {config.runtime.prompt_group!r}")
     template = load_prompt(select_prompt_group(arm, config.runtime.prompt_group), filename)
     values = dict(replacements)
     if "{committed_facts}" in template:
         facts = [] if project is None else project.facts
         values["committed_facts"] = format_committed_facts(facts)
+    if "{hypothesis_ledger}" in template:
+        if config.runtime.hypothesis_ledger is None:
+            raise ValueError("模板含 {hypothesis_ledger} 但未配置 hypothesis_ledger")
+        values["hypothesis_ledger"] = ledger_replacement(config, manager, container_name)
     text = render_prompt(template, values)
+    if config.runtime.hypothesis_ledger is not None:
+        # 渲染后禁词硬门禁：模板与注入的台账内容一并扫描。
+        assert_prompt_clean(text)
     if recovery is None:
         return text
     return prepend_journal(
@@ -63,8 +77,14 @@ def fact_committer(client, project_id: str, creator: str):
     return commit
 
 
-def start_watch(config, manager, container_name: str, commit_fact) -> RecoveryWatch | None:
+def start_watch(config, manager, container_name: str, commit_fact):
+    from cairn.dispatcher.ledger.runtime import CompositeWatch, start_ledger_watch
+
+    ledger = start_ledger_watch(config, manager, container_name)
     recovery = config.runtime.recovery
     if recovery is None:
-        return None
-    return make_watch(recovery, open_journal(recovery, manager, container_name), commit_fact)
+        return ledger
+    watch = make_watch(recovery, open_journal(recovery, manager, container_name), commit_fact)
+    if ledger is None:
+        return watch
+    return CompositeWatch(watch, ledger)

@@ -6,6 +6,9 @@ from typing import Any
 
 
 FENCED_BLOCK_RE = re.compile(r"```(?:json)?\s*\n?(.*?)```", re.IGNORECASE | re.DOTALL)
+# B1 台账侧信道块（```ledger ... ```）不是任务答案，提取前整体剔除，
+# 否则其中的 update JSON 会被逐字符扫描误认为模型结论。
+LEDGER_FENCED_RE = re.compile(r"```[ \t]*ledger[ \t]*\r?\n.*?```", re.IGNORECASE | re.DOTALL)
 
 
 def extract_json_object(text: str) -> dict[str, Any]:
@@ -38,8 +41,9 @@ def extract_json_object(text: str) -> dict[str, Any]:
 
 
 def _candidate_segments(text: str) -> list[str]:
-    segments = [text.strip()]
-    segments.extend(match.group(1).strip() for match in FENCED_BLOCK_RE.finditer(text))
+    stripped = LEDGER_FENCED_RE.sub("", text)
+    segments = [stripped.strip()]
+    segments.extend(match.group(1).strip() for match in FENCED_BLOCK_RE.finditer(stripped))
     return segments
 
 

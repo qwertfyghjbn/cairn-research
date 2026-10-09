@@ -9,6 +9,7 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from cairn.dispatcher.ledger.runtime import LedgerSettings
 from cairn.dispatcher.recovery.settings import RecoverySettings
 
 
@@ -51,6 +52,14 @@ PROMPT_REQUIRED_TOKENS_BY_GROUP: dict[str, dict[str, tuple[str, ...]]] = {
     "round4-fact": {
         **DEFAULT_PROMPT_REQUIRED_TOKENS,
         "bootstrap.md": ("{origin}", "{goal}", "{hints}", "{committed_facts}"),
+    },
+    "round5-ledger": {
+        **DEFAULT_PROMPT_REQUIRED_TOKENS,
+        "bootstrap.md": ("{origin}", "{goal}", "{hints}", "{hypothesis_ledger}"),
+        "bootstrap_conclude.md": ("{origin}", "{goal}", "{hints}", "{hypothesis_ledger}"),
+        "reason.md": ("{graph_yaml}", "{fact_ids}", "{open_intents}", "{max_intents}", "{hypothesis_ledger}"),
+        "explore.md": ("{graph_yaml}", "{intent_id}", "{intent_description}", "{hypothesis_ledger}"),
+        "explore_conclude.md": ("{graph_yaml}", "{intent_id}", "{intent_description}", "{hypothesis_ledger}"),
     },
     "mock": {
         "reason.md": ("{fact_ids}", "{open_intents}", "{max_intents}"),
@@ -178,6 +187,7 @@ class RuntimeConfig(BaseModel):
     execution: ExecutionMode = "container"
     prompt_group: str = Field(min_length=1)
     recovery: RecoverySettings | None = None
+    hypothesis_ledger: LedgerSettings | None = None
 
 
 class WorkerConfig(BaseModel):

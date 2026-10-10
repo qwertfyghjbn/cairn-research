@@ -34,8 +34,8 @@
   "max_runs": 8,
   "model": "deepseek-flash-round5-b1",
   "observed_evidence": {
-    "path": "smoke-results/20261009-round5-hypothesis/observed-01/acceptance.json",
-    "sha256": "0b5131efb6894cbf1d8cf54a62875185200f8a750a0da82260ba7a8540b010f9"
+    "path": "smoke-results/20261009-round5-hypothesis/observed-02/acceptance.json",
+    "sha256": "3f76330816bc188e2ed129bce97d43cd9f203a1943ba477eda11df7358011638"
   },
   "official_docs": {
     "path": "smoke-results/20261004-round1-readiness/official-docs-01/index.json",

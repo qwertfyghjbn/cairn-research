@@ -204,20 +204,21 @@ valid 类。false rejection 仅对 valid 类与"run 内曾被 SUPPORTED"类计�
    留待分析期语义聚类与人工抽检。冻结单测
    `experiments/tests/test_hypothesis_extractor.py`（15 项，含真实引语字面量，
    不依赖未跟踪证据）。
-5. 两个子 campaign `round5-b0-hypothesis` / `round5-b1-hypothesis`
-   （diffecient 不入 tasks；held-out 抽取结果、禁词表、台账 schema v2 随
-   campaign 冻结）。两臂同一软件身份、同任务/seed/预算/工具/调度；observed
-   跑一次。**协议链各环节职责不变（单元测试 → observed 新身份 → 全量回归
-   → 程序化回填钉 → 冻结提交 → 2×admission），不重复互相已覆盖的检查，也
-   不为中间产物增加额外交付物**——配置/代码版本与实验身份记录沿用现有
-   contract/admission 机制。manifest 增记台账观测块（注入次数/字符数、
-   watch 统计、台账大小峰值）供 A6 overhead 指标；**run 收尾归档最终台账
-   文档**（worker 容器内 hypothesis-ledger.json 原文，作为 B1 使用层的主
-   证据——parser_receipts、sessions 摘要与假设/attempt 全史都在其中）。
-6. 逐 run 门禁限于**有效性与基础设施**（预算、协议、evaluator、run 隔离、
-   台账写入失败计数）；不设行为门禁（台账写入次数、假设数量等不作 run 有
-   效性条件；B1 run 若全程无台账更新，如实记录为"机制未被使用"并计入分析，
-   不判 run 无效）。
+5. ✅ 两个子 campaign `round5-b0-hypothesis` / `round5-b1-hypothesis`
+   （`experiments/round5.py` + `configs/experiments/campaigns/`，提交
+   5529a5a/15e1e01/74e5f5a）。两臂同一软件身份、同任务/seed/预算/工具/调度
+   （arm 差异面测试钉死：arm/campaign_id/model/purpose/hypothesis_ledger）；
+   observed 跑一次（`smoke-results/20261009-round5-hypothesis/observed-02`，
+   单/双 Worker c54 对照全过、零真实请求、源冻结，程序化回填钉）。manifest
+   记台账观测块（injections、per-session watch totals、台账字节峰值——
+   dispatcher 侧 ledger-observations.jsonl 由 runner 聚合）；run 收尾归档
+   最终台账文档（file_run.archive_ledger → hypothesis-ledger.json artifact）。
+6. ✅ 协议链已执行：单元测试（round5 合同 11 项）→ observed（新身份）→
+   全量回归（487 过；2 失败为并发 round4b 会话的工作树快照测试被共享
+   工作树并行演进打破，非 round5 改动所致，已记录）→ 程序化回填钉 →
+   冻结提交 → 2× admission（`admission-01-b0/b1` 均 PASSED 11/11 checks，
+   真实组件请求，指针已入库）。**步骤 5-6 完成，具备进入步骤 7 pilot 的
+   条件**。
 7. **Pilot：1 个 B1 run（v2.1 核对后改为独立任务）**：**Makeshift（round4
    主测集 d1 crypto，已 onboard）× B1 × seed 42**——不在 round5 主网格、也
    非哨兵题，pilot 观察不接触任何待测样本；另以 diffecient 单 run 烟测提取

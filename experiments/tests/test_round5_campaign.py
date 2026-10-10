@@ -112,11 +112,20 @@ class Round5Contract(unittest.TestCase):
         self.assertEqual(effective_prompt_group(b0_spec), "default")
         self.assertEqual(effective_prompt_group(b1_spec), LEDGER_PROMPT_GROUP)
 
-    def test_observed_placeholder_pending_backfill(self):
+    def test_observed_evidence_pinned(self):
+        import hashlib
+
         for arm in ARMS:
             evidence = campaign(arm)["observed_evidence"]
             self.assertEqual(evidence["path"], OBSERVED_RELATIVE)
-            self.assertEqual(evidence["sha256"], PLACEHOLDER_SHA)
+            self.assertNotEqual(evidence["sha256"], PLACEHOLDER_SHA, "协议链回填后不得仍是占位 sha")
+            acceptance = ROOT / OBSERVED_RELATIVE
+            if acceptance.is_file():
+                raw = acceptance.read_bytes()
+                self.assertEqual(hashlib.sha256(raw).hexdigest(), evidence["sha256"])
+                value = json.loads(raw)
+                self.assertTrue(value["passed"] and value["source_frozen"])
+                self.assertEqual(value["real_provider_requests"], 0)
 
     def test_registry_entries_and_price_injectivity(self):
         from experiments.model_proxy.deepseek_contract import CAMPAIGNS, campaign_for_price, campaign_for_model

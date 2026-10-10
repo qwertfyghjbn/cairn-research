@@ -58,6 +58,20 @@ def main():
             loop.client = observed_client(loop.client, sink)
             loop.container_manager = ObservedBackend(loop.container_manager, sink)
         write_json_atomic(args.directory / "dispatcher-ready.json", {"pid": os.getpid()})
+        ledger = loop.config.runtime.hypothesis_ledger
+        if ledger is not None:
+            # round5 B1 台账观测：dispatcher 进程内的注入/推送增量落 run 目录，
+            # 由 runner 汇总进 manifest（接收/使用两层证据）。
+            observations_path = args.directory / "ledger-observations.jsonl"
+
+            def write_observation(event: dict) -> None:
+                import json as _json
+                with observations_path.open("a", encoding="utf-8") as handle:
+                    handle.write(_json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
+                    handle.flush()
+                    os.fsync(handle.fileno())
+
+            ledger.bind_observer(write_observation)
 
         def interrupt(_signum, _frame):
             raise KeyboardInterrupt

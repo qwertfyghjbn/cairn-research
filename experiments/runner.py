@@ -203,10 +203,48 @@ class TraceReader:
 
 def load_dispatch(spec, *args, **kwargs):
     from experiments.round4 import apply_recovery
-    return apply_recovery(spec, spec.dispatch_config(*args, **kwargs))
+    from experiments.round5 import apply_ledger
+    return apply_ledger(spec, apply_recovery(spec, spec.dispatch_config(*args, **kwargs)))
 
 
-def manifest(spec, identity, runtime, run_id, started, finished, interrupted):
+def ledger_manifest_block(spec, file_run, scratch):
+    """round5 B1 的台账观测块：三层观测中的接收与使用层（收益层在分析期）。"""
+    if file_run is None or not getattr(file_run, "ledger_path", None):
+        return None
+    from experiments.round5 import ledger_settings
+
+    settings = ledger_settings(spec)
+    observations = []
+    observations_path = scratch / "ledger-observations.jsonl"
+    if observations_path.is_file():
+        observations = [json.loads(line) for line in observations_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    totals, peaks, sessions = {}, {}, set()
+    injections = 0
+    for event in observations:
+        kind = event.get("kind")
+        if kind == "injection":
+            injections += 1
+        elif kind == "watch_delta":
+            sessions.add(event.get("session_id"))
+            for key, value in event.items():
+                if key in ("kind", "session_id") or not isinstance(value, (int, float)):
+                    continue
+                if key in ("ledger_bytes_last", "ledger_bytes_max"):
+                    peaks[key] = max(peaks.get(key, 0), value)
+                else:
+                    totals[key] = totals.get(key, 0) + value
+    return {
+        "archived": getattr(file_run, "ledger_archived", None),
+        "injection_count": injections,
+        "observation_events": len(observations),
+        "observed_sessions": len(sessions),
+        "settings": settings,
+        "watch_totals": totals,
+        "watch_bytes_peak": max(peaks.values()) if peaks else 0,
+    }
+
+
+def manifest(spec, identity, runtime, run_id, started, finished, interrupted, ledger=None):
     file_task = spec.task.get("kind") == "files"
     from experiments.round4 import effective_prompt_group
     group = effective_prompt_group(spec)
@@ -237,6 +275,8 @@ def manifest(spec, identity, runtime, run_id, started, finished, interrupted):
             "evaluator_version": "flag-exact-v1" if file_task else VERSION, "random_seed": spec.seed,
             "started_at": started, "finished_at": finished,
             "instrumentation": {"version": "runner-c34-v1" if file_task else "runner-ab-v1", "overhead_capture": True}}
+    if ledger is not None:
+        value["hypothesis_ledger"] = ledger
     if file_task:
         value["environment"].update(execution_mode="container",
             container_digests={"worker": spec.system["worker_image"].split("@")[1]},
@@ -419,9 +459,12 @@ def _run(spec: RunSpec, output: Path | None = None, *, allow_real_provider=False
         writer.artifact("initial-graph.json", canonical_bytes(graph))
         if file_task:
             from experiments.runtime.file_run import FileRun
+            from experiments.round5 import ledger_settings as _ledger_settings
             stage = "file_prepare"
+            _settings = _ledger_settings(spec)
             file_run = FileRun(spec, scratch, writer, run_id, allow_real_provider=allow_real_provider,
-                               interrupt_requested=interrupt_requested, journal=journal, fault_profile=deepseek_fault)
+                               interrupt_requested=interrupt_requested, journal=journal, fault_profile=deepseek_fault,
+                               ledger_path=_settings["path"] if _settings else None)
             file_run.prepare(graph["project"]["id"])
         config = load_dispatch(spec, endpoint, scratch / "workspaces",
             worker_tokens=file_run.tokens if file_run else None,
@@ -669,7 +712,8 @@ def _run(spec: RunSpec, output: Path | None = None, *, allow_real_provider=False
     write_json_atomic(output / "graph_snapshot.json", snapshot)
     write_json_atomic(output / "result.json", result)
     write_json_atomic(output / "metrics.json", writer.metrics(evaluator_version))
-    write_json_atomic(output / "manifest.json", manifest(spec, identity, runtime, run_id, started, finished, interrupted))
+    write_json_atomic(output / "manifest.json", manifest(spec, identity, runtime, run_id, started, finished, interrupted,
+                                                           ledger=ledger_manifest_block(spec, file_run, scratch)))
     final_drain_time = time.perf_counter() - finalization_started
     validation_started = time.perf_counter()
     try:

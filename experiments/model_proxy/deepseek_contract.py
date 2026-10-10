@@ -58,6 +58,12 @@ CAMPAIGNS = {
     "round4a3": {"model": "deepseek-flash-round4-a3", "config": "round4-a3-recovery",
                  "prices": "deepseek-stable-round4-a3",
                  "pointer": "configs/experiments/admissions/deepseek-round4-a3.json"},
+    "round5b0": {"model": "deepseek-flash-round5-b0", "config": "round5-b0-hypothesis",
+                 "prices": "deepseek-stable-round5-b0",
+                 "pointer": "configs/experiments/admissions/deepseek-round5-b0.json"},
+    "round5b1": {"model": "deepseek-flash-round5-b1", "config": "round5-b1-hypothesis",
+                 "prices": "deepseek-stable-round5-b1",
+                 "pointer": "configs/experiments/admissions/deepseek-round5-b1.json"},
 }
 
 

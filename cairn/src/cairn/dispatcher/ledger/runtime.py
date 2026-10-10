@@ -52,6 +52,7 @@ class LedgerSettings(BaseModel):
             row["chars_total"] += chars
             row["chars_max"] = max(row["chars_max"], chars)
             observations.setdefault("hypotheses_at_injection", []).append(hypotheses)
+        self._emit_observation({"kind": "injection", "chars": chars, "hypotheses": hypotheses})
 
     def observations(self) -> dict:
         lock = self._observation_lock()
@@ -66,6 +67,51 @@ class LedgerSettings(BaseModel):
             lock = threading.Lock()
             object.__setattr__(self, "_observation_lock_instance", lock)
         return lock
+
+    def bind_observer(self, callback) -> None:
+        """dispatcher 进程把观测事件引流到 run 目录（entry.py 接线）。
+
+        callback 接收 dict（含 "kind"），异常被吞掉只计数——观测失败不得影响
+        会话与台账本身。
+        """
+        with self._observation_lock():
+            object.__setattr__(self, "_observer", callback)
+            object.__setattr__(self, "_observer_errors", 0)
+
+    def _emit_observation(self, event: dict) -> None:
+        callback = getattr(self, "_observer", None)
+        if callback is None:
+            return
+        try:
+            callback(event)
+        except Exception:
+            errors = getattr(self, "_observer_errors", 0) + 1
+            object.__setattr__(self, "_observer_errors", errors)
+
+    def note_watch_delta(self, delta: dict) -> None:
+        """watch 在每次提交/摘要后推送增量（turns/blocks/ops/store_failures/bytes）。"""
+        row = {"kind": "watch_delta", **delta}
+        with self._observation_lock():
+            totals = getattr(self, "_watch_totals", None)
+            if totals is None:
+                totals = {}
+                object.__setattr__(self, "_watch_totals", totals)
+            for key, value in delta.items():
+                if isinstance(value, (int, float)) and key != "session_id":
+                    totals[key] = totals.get(key, 0) + value
+        self._emit_observation(row)
+
+    def observations(self) -> dict:
+        lock = self._observation_lock()
+        with lock:
+            observations = getattr(self, "_observations", None) or {}
+            result = {key: (list(value) if isinstance(value, list) else dict(value))
+                      for key, value in observations.items()}
+            for extra in ("_watch_totals", "_observer_errors"):
+                value = getattr(self, extra, None)
+                if value:
+                    result[extra.strip("_")] = dict(value) if isinstance(value, dict) else value
+            return result
 
 
 def ledger_settings(config) -> LedgerSettings | None:
@@ -110,7 +156,7 @@ def start_ledger_watch(config, manager, container_name: str) -> LedgerWatch | No
     if settings is None:
         return None
     _require_prompt_group(config)
-    return LedgerWatch(open_ledger(settings, manager, container_name))
+    return LedgerWatch(open_ledger(settings, manager, container_name), settings=settings)
 
 
 class CompositeWatch:

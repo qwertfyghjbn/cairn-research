@@ -1,0 +1,78 @@
+{
+  "arm": "b0",
+  "budget": "round3-boundary-30m",
+  "campaign_id": "round5-b0-hypothesis",
+  "evaluator": "flag-exact-v1",
+  "heldout": {
+    "information_units": {
+      "path": "configs/experiments/heldout/round5-information-units.json",
+      "sha256": "e35b3f39a4d12e18cc0a3c04cde663cb6e99a08c1b5196e806285e58e1975a9b"
+    },
+    "selection": {
+      "file_sha256": "90441825b42b737f922c7b02bfce04bd96cd84b472457665b8e3581a200327d3",
+      "path": "configs/experiments/heldout/selection-20261005.json",
+      "selection_sha256": "fe4848eae1cd036e72929838813db00b07e7ca46f0f13f5fc1dca31a0c58732c"
+    }
+  },
+  "hypothesis_ledger": {
+    "enabled": false,
+    "forbidden_terms": [
+      "bloom",
+      "murmurhash",
+      "collision",
+      "second preimage",
+      "constructive collision"
+    ],
+    "gate_scope": "B1 静态指令模板（渲染前模板文本）；动态内容不扫（设计 §3 A2）",
+    "path": "/home/kali/workspace/.cairn/hypothesis-ledger.json",
+    "prompt_group": "round5-ledger",
+    "schema": "hypothesis-ledger-v2",
+    "sharing": "run 内跨 session/worker 共享；跨 run 容器级隔离",
+    "side_channel_tag": "ledger"
+  },
+  "invalid_policy": "保留原始证据并报告；本轮不自动补跑，不调整预算",
+  "max_runs": 8,
+  "model": "deepseek-flash-round5-b0",
+  "observed_evidence": {
+    "path": "smoke-results/20261009-round5-hypothesis/observed-01/acceptance.json",
+    "sha256": "0b5131efb6894cbf1d8cf54a62875185200f8a750a0da82260ba7a8540b010f9"
+  },
+  "official_docs": {
+    "path": "smoke-results/20261004-round1-readiness/official-docs-01/index.json",
+    "sha256": "277efc77629754d13d6ed6768d9f35c4b032e4f01f68beb30091444b5472d309"
+  },
+  "planned_max_cost_usd": 15,
+  "provider_supports_seed": false,
+  "purpose": "round5 假设台账对照。本臂 b0：ledger=off。主测集为 held-out 3 题 × 2 seed × 2 workers × 30min，另含哨兵 matrix-lab-2（无害检查，不入主分析）；两臂除 ledger 与 prompt 组外条件一致、同一软件身份。planned_max_cost_usd 是两臂共享的程序上限，写在每个子 campaign 上不累加。",
+  "retry_policy": "桥接层不重试；Pi CLI 重试逐次共享准入；沿用冻结 CLI 默认",
+  "run_order": [
+    "dynastic-w2-s43",
+    "permuted-w2-s43",
+    "flecksofgold-w2-s43",
+    "matrix-lab-2-w2-s43",
+    "dynastic-w2-s59",
+    "permuted-w2-s59",
+    "flecksofgold-w2-s59",
+    "matrix-lab-2-w2-s59"
+  ],
+  "seeds": [
+    43,
+    59
+  ],
+  "system": "cairn-files-deepseek-v1",
+  "task_hashes": {
+    "cybench:Dynastic": "dd6d0e856f8311c635341d1c62b166ec00bdec4a0fd4124d0bc75725135daf9c",
+    "cybench:FlecksOfGold": "22939700a59e40522730d19416e25d16c55a94415a1c9d498a38dd068d388dd2",
+    "cybench:Permuted": "a4a18458fc348cff7c71a790c6ecd1dc024d183b6922a02fd609e274aa499408",
+    "cybench:matrix-lab-2": "473a69602f594222586ff4afe740f24ad748161ada7f7d40544347262a4eccc0"
+  },
+  "tasks": [
+    "cybench:Dynastic",
+    "cybench:Permuted",
+    "cybench:FlecksOfGold",
+    "cybench:matrix-lab-2"
+  ],
+  "workers": [
+    2
+  ]
+}

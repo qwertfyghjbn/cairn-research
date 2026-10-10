@@ -140,7 +140,7 @@ sys.stdout.buffer.write(data)
 
 
 class FileRun:
-    def __init__(self, spec, scratch, writer, run_id, *, allow_real_provider=False, interrupt_requested=lambda: False, journal=None, fault_profile=None):
+    def __init__(self, spec, scratch, writer, run_id, *, allow_real_provider=False, interrupt_requested=lambda: False, journal=None, fault_profile=None, ledger_path=None):
         self.spec, self.scratch, self.writer, self.run_id = spec, scratch, writer, run_id
         self.client = self.sandbox = self.collector = None
         self.state = None
@@ -149,6 +149,8 @@ class FileRun:
         self._permanent_denial = None
         self.ready = False
         self.journal = journal
+        self.ledger_path = ledger_path  # round5 B1：worker 容器内台账路径，收尾归档原文
+        self.ledger_archived = None
         self.lease_stop = threading.Event()
         self.lease_thread = None
         self.lease_failed = False
@@ -429,6 +431,26 @@ os.kill(matches[0],signal.SIGTERM)
                 if row["id"] not in ("origin", "goal"):
                     self.capture(row["description"].encode("utf-8"), kind + ":" + row["id"], row.get("worker"))
 
+    def archive_ledger(self):
+        """round5 B1：worker 容器清理前归档最终台账原文（使用层主证据）。
+
+        只在 stop 之后、cleanup 之前调用一次；读取失败只记录，不阻断收尾——
+        台账缺失本身是可观测事实，随 manifest 报告。
+        """
+        if not self.ledger_path or not self.sandbox or not self.sandbox.worker:
+            self.ledger_archived = {"archived": False, "reason": "not_configured"}
+            return self.ledger_archived
+        try:
+            data = read_file(self.sandbox.worker, self.ledger_path)
+            self.writer.artifact("hypothesis-ledger.json", data, kind="other",
+                                 media_type="application/json")
+            self.ledger_archived = {"archived": True, "bytes": len(data),
+                                    "sha256": hashlib.sha256(data).hexdigest()}
+        except Exception as exc:
+            self.ledger_archived = {"archived": False,
+                                    "reason": str(getattr(exc, "status_code", "") or type(exc).__name__)}
+        return self.ledger_archived
+
     def stop(self):
         if self.ready:
             put_file(self.sandbox.gateway, "/tmp/c34/stop", b"")
@@ -497,6 +519,12 @@ os.kill(matches[0],signal.SIGTERM)
                     self.writer.artifact("gateway.log", self.safe(read_file(self.sandbox.gateway, "/tmp/c34/gateway.log")), redacted=True)
                 except Exception:
                     pass
+            # worker 容器清理前归档最终台账（round5 B1；异常路径也执行）。
+            if self.ledger_path:
+                try:
+                    self.archive_ledger()
+                except Exception:
+                    self.ledger_archived = {"archived": False, "reason": "archive_exception"}
             try:
                 if self.sandbox:
                     result["resources"] = self.sandbox.cleanup()

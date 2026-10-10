@@ -18,13 +18,15 @@ SESSION_SUMMARY_CHARS = 2000
 
 
 class LedgerWatch:
-    def __init__(self, store):
+    def __init__(self, store, settings=None):
         self.store = store
+        self.settings = settings  # 共享观测通道（dispatcher 进程内单例 settings）
         self.failure = None  # 协议占位：台账永不注入 session 失败
         self._lock = threading.Lock()
         self._buffer = ""
         self._session_id = None
         self._last_assistant = ""
+        self._pushed: dict[str, int] = {}
         self.stats = {
             "assistant_turns": 0,
             "blocks_submitted": 0,
@@ -78,10 +80,14 @@ class LedgerWatch:
             # 提交链路（容器写、JSON 编码）失败：计数记录，不杀 session。
             self.stats["store_failures"] += 1
             LOG.exception("ledger submit failed session=%s", self._session_id)
+            self._note_settings()
             return
-        self.stats["ops_accepted"] += sum(1 for r in receipts if r.get("accepted") and r.get("op_index", -1) >= 0)
-        self.stats["ops_rejected"] += sum(1 for r in receipts if not r.get("accepted"))
+        accepted = sum(1 for r in receipts if r.get("accepted") and r.get("op_index", -1) >= 0)
+        rejected = sum(1 for r in receipts if not r.get("accepted"))
+        self.stats["ops_accepted"] += accepted
+        self.stats["ops_rejected"] += rejected
         self._note_ledger_size()
+        self._note_settings()
 
     def _on_agent_end(self, event: dict) -> None:
         # 结论摘要：优先 agent_end 消息里的最后一条 assistant 文本，兜底本流内
@@ -94,9 +100,27 @@ class LedgerWatch:
         except Exception:
             self.stats["store_failures"] += 1
             LOG.exception("ledger session summary failed session=%s", self._session_id)
+            self._note_settings()
             return
         self.stats["session_summaries"] += 1
         self._note_ledger_size()
+        self._note_settings()
+
+    def _note_settings(self) -> None:
+        if self.settings is None:
+            return
+        # 推送自上次以来的增量：settings 端纯累加即可正确聚合多 watch 实例。
+        current = {key: value for key, value in self.stats.items() if isinstance(value, (int, float))}
+        delta = {key: value - self._pushed.get(key, 0) for key, value in current.items()
+                 if value > self._pushed.get(key, 0)}
+        if not delta:
+            return
+        self._pushed = dict(current)
+        delta["session_id"] = self._session_id
+        try:
+            self.settings.note_watch_delta(delta)
+        except Exception:
+            LOG.exception("ledger observation relay failed")
 
     def _note_ledger_size(self) -> None:
         size = getattr(self.store, "last_write_bytes", 0)

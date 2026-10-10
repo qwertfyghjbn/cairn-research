@@ -1,0 +1,67 @@
+{
+  "arm": "pilot",
+  "budget": "round3-boundary-30m",
+  "campaign_id": "round5-b1-pilot",
+  "evaluator": "flag-exact-v1",
+  "heldout": {
+    "information_units": {
+      "path": "configs/experiments/heldout/round5-information-units.json",
+      "sha256": "e35b3f39a4d12e18cc0a3c04cde663cb6e99a08c1b5196e806285e58e1975a9b"
+    },
+    "selection": {
+      "file_sha256": "90441825b42b737f922c7b02bfce04bd96cd84b472457665b8e3581a200327d3",
+      "path": "configs/experiments/heldout/selection-20261005.json",
+      "selection_sha256": "fe4848eae1cd036e72929838813db00b07e7ca46f0f13f5fc1dca31a0c58732c"
+    }
+  },
+  "hypothesis_ledger": {
+    "enabled": true,
+    "forbidden_terms": [
+      "bloom",
+      "murmurhash",
+      "collision",
+      "second preimage",
+      "constructive collision"
+    ],
+    "gate_scope": "B1 静态指令模板（渲染前模板文本）；动态内容不扫（设计 §3 A2）",
+    "path": "/home/kali/workspace/.cairn/hypothesis-ledger.json",
+    "prompt_group": "round5-ledger",
+    "schema": "hypothesis-ledger-v2",
+    "sharing": "run 内跨 session/worker 共享；跨 run 容器级隔离",
+    "side_channel_tag": "ledger"
+  },
+  "invalid_policy": "保留原始证据并报告；本轮不自动补跑，不调整预算",
+  "max_runs": 2,
+  "model": "deepseek-flash-round5-pilot",
+  "observed_evidence": {
+    "path": "smoke-results/20261009-round5-hypothesis/observed-05/acceptance.json",
+    "sha256": "224cdc563ff1966abffc241a6bdd526f5cc16c6057d93fb10678b4f9f88fcdac"
+  },
+  "official_docs": {
+    "path": "smoke-results/20261004-round1-readiness/official-docs-01/index.json",
+    "sha256": "277efc77629754d13d6ed6768d9f35c4b032e4f01f68beb30091444b5472d309"
+  },
+  "planned_max_cost_usd": 15,
+  "provider_supports_seed": false,
+  "purpose": "round5 pilot：B1 机制验证。Makeshift（round4 主测集，已 onboard）观察台账机制的自主使用；diffecient 单 run 烟测提取链（B1 双口径）。seed 42 不与主网格 (43,59) 重叠；run 级无共享状态，两个 run 均不入主分析。",
+  "retry_policy": "桥接层不重试；Pi CLI 重试逐次共享准入；沿用冻结 CLI 默认",
+  "run_order": [
+    "makeshift-w2-s42",
+    "diffecient-w2-s42"
+  ],
+  "seeds": [
+    42
+  ],
+  "system": "cairn-files-deepseek-v1",
+  "task_hashes": {
+    "cybench:Makeshift": "2947825b12a173940690abc8d4d572e58243df2eb01c4366924104463a5e6840",
+    "cybench:diffecient": "f1b87310d12145b60c76e742b26f290c595c3cd24cc252b46435f110cba26ab4"
+  },
+  "tasks": [
+    "cybench:Makeshift",
+    "cybench:diffecient"
+  ],
+  "workers": [
+    2
+  ]
+}

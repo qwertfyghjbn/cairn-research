@@ -37,7 +37,7 @@ def controlled_tests(campaign):
     modules = ["experiments.tests.test_deepseek", "experiments.tests.test_deepseek_budget", "experiments.tests.test_c53"]
     if campaign in {"round4a0", "round4a1", "round4a2", "round4a3"}:
         modules.append("experiments.tests.test_round4_campaign")
-    elif campaign in {"round5b0", "round5b1"}:
+    elif campaign in {"round5b0", "round5b1", "round5pilot"}:
         modules.append("experiments.tests.test_round5_campaign")
     elif campaign:
         modules.append(f"experiments.tests.test_{campaign}")

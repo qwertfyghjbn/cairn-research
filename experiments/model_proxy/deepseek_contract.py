@@ -64,6 +64,9 @@ CAMPAIGNS = {
     "round5b1": {"model": "deepseek-flash-round5-b1", "config": "round5-b1-hypothesis",
                  "prices": "deepseek-stable-round5-b1",
                  "pointer": "configs/experiments/admissions/deepseek-round5-b1.json"},
+    "round5pilot": {"model": "deepseek-flash-round5-pilot", "config": "round5-b1-pilot",
+                    "prices": "deepseek-stable-round5-pilot",
+                    "pointer": "configs/experiments/admissions/deepseek-round5-pilot.json"},
 }
 
 

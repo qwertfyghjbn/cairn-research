@@ -151,6 +151,54 @@ class Round5Contract(unittest.TestCase):
         self.assertEqual(len(names), 8)
 
 
+class Round5PilotContract(unittest.TestCase):
+    def test_pilot_is_isolated_from_the_grid(self):
+        from experiments.round5 import PILOT_CONFIG, PILOT_KEY, PILOT_SEED, PILOT_TASKS
+
+        cfg = profile("campaigns", PILOT_CONFIG, CONFIG_ROOT)
+        grid = campaign("b1")
+        self.assertEqual(cfg["tasks"], list(PILOT_TASKS))
+        self.assertEqual(cfg["seeds"], [PILOT_SEED])
+        self.assertNotIn(PILOT_SEED, grid["seeds"])
+        self.assertFalse(set(cfg["tasks"]) & set(grid["tasks"]) & {"cybench:diffecient"} & set(grid["tasks"]))
+        # diffecient 只在 pilot（提取链烟测），不在主网格任何一臂
+        self.assertNotIn("cybench:diffecient", grid["tasks"])
+        self.assertTrue(cfg["hypothesis_ledger"]["enabled"])
+        self.assertEqual(cfg["run_order"], ["makeshift-w2-s42", "diffecient-w2-s42"])
+        from experiments.tasks.files import resolve_task
+
+        for task_id, task_hash in cfg["task_hashes"].items():
+            self.assertEqual(digest(resolve_task(task_id)), task_hash)
+
+    def test_pilot_ledger_settings_activate(self):
+        from experiments.round5 import PILOT_CONFIG, PILOT_SEED
+
+        cfg = profile("campaigns", PILOT_CONFIG, CONFIG_ROOT)
+        model = profile("models", cfg["model"], CONFIG_ROOT)
+        spec = types.SimpleNamespace(
+            model=model, seed=PILOT_SEED, task={"task_id": cfg["tasks"][0], "kind": "files"})
+        from experiments.round5 import ledger_settings
+
+        self.assertEqual(ledger_settings(spec)["policy_version"], LEDGER_SCHEMA)
+        off_seed = types.SimpleNamespace(model=model, seed=43, task={"task_id": cfg["tasks"][0], "kind": "files"})
+        self.assertIsNone(ledger_settings(off_seed))
+        grid_model = profile("models", campaign("b0")["model"], CONFIG_ROOT)
+        off_alias = types.SimpleNamespace(model=grid_model, seed=PILOT_SEED, task={"task_id": cfg["tasks"][0], "kind": "files"})
+        self.assertIsNone(ledger_settings(off_alias))
+
+    def test_pilot_registry_and_observed_pin(self):
+        from experiments.model_proxy.deepseek_contract import CAMPAIGNS, campaign_for_price
+        from experiments.round5 import PILOT_CONFIG, PILOT_KEY
+
+        self.assertIn(PILOT_KEY, CAMPAIGNS)
+        self.assertEqual(CAMPAIGNS[PILOT_KEY]["config"], PILOT_CONFIG)
+        self.assertEqual(campaign_for_price(CAMPAIGNS[PILOT_KEY]["prices"]), PILOT_KEY)
+        cfg = profile("campaigns", PILOT_CONFIG, CONFIG_ROOT)
+        self.assertEqual(cfg["observed_evidence"]["path"],
+                         profile("campaigns", CAMPAIGN_CONFIGS["b1"], CONFIG_ROOT)["observed_evidence"]["path"])
+        self.assertNotEqual(cfg["observed_evidence"]["sha256"], "0" * 64)
+
+
 class LedgerManifestBlock(unittest.TestCase):
     def test_observation_aggregation_semantics(self):
         import tempfile

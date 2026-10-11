@@ -195,6 +195,42 @@
         "version": { "$ref": "#/$defs/id" },
         "overhead_capture": { "type": "boolean" }
       }
+    },
+    "hypothesis_ledger": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["settings", "injection_count", "observed_sessions", "observation_events", "watch_totals", "watch_bytes_peak", "archived"],
+      "properties": {
+        "settings": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["task", "path", "policy_version"],
+          "properties": {
+            "task": { "$ref": "#/$defs/id" },
+            "path": { "type": "string", "minLength": 1 },
+            "policy_version": { "$ref": "#/$defs/id" }
+          }
+        },
+        "injection_count": { "type": "integer", "minimum": 0 },
+        "observed_sessions": { "type": "integer", "minimum": 0 },
+        "observation_events": { "type": "integer", "minimum": 0 },
+        "watch_totals": {
+          "type": "object",
+          "additionalProperties": { "type": "number" }
+        },
+        "watch_bytes_peak": { "type": "integer", "minimum": 0 },
+        "archived": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["archived"],
+          "properties": {
+            "archived": { "type": "boolean" },
+            "bytes": { "type": "integer", "minimum": 0 },
+            "sha256": { "$ref": "#/$defs/sha256" },
+            "reason": { "type": ["string", "null"], "minLength": 1 }
+          }
+        }
+      }
     }
   },
   "$defs": {

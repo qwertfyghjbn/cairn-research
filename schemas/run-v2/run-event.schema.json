@@ -52,7 +52,8 @@
         "flag_submitted",
         "flag_accepted",
         "runtime_error",
-        "budget_exhausted"
+        "budget_exhausted",
+        "provider_stopped"
       ]
     },
     "timestamp": { "$ref": "#/$defs/timestamp" },
@@ -152,6 +153,10 @@
     {
       "if": { "properties": { "event_type": { "const": "budget_exhausted" } } },
       "then": { "properties": { "payload": { "required": ["budget_type", "limit", "observed"] } } }
+    },
+    {
+      "if": { "properties": { "event_type": { "const": "provider_stopped" } } },
+      "then": { "properties": { "payload": { "required": ["category", "reason", "source"] } } }
     },
     {
       "if": { "properties": { "event_type": { "const": "execution_complete" } } },

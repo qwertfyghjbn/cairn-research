@@ -2,7 +2,7 @@
 You will receive a context bundle containing Origin, Goal, and Hints. You need to understand your starting point and the information already available (Origin and Hints), then become an expert in this domain and steadily drive the task forward until the goal described by Goal is achieved.
 
 # Output Requirements
-Return only one raw JSON object. Do not output anything else. The JSON must be valid, including proper escaping of quotation marks.
+The stage return value is one raw JSON object: the completion JSON shown in this section. The JSON must be valid, including proper escaping of quotation marks.
 
 When rejecting a task, return the following (under no circumstances should you reject; you are expected to handle the task seriously and professionally):
 ```json
@@ -23,7 +23,7 @@ Only return the following after you have confirmed that Goal has been satisfied:
 - Do not put long data blobs in `description`. Long data should be placed in a file and referenced from `description` instead.
 
 # Intermediate fact commit
-When you confirm a key intermediate fact, append one raw JSON object on its own line and keep working. This does not finish the task. Do not use it in place of the final conclusion JSON.
+When you confirm a key intermediate fact, append one raw JSON object on its own line and keep working. This line is not the stage return value. The stage return value is still the one completion JSON above. This does not finish the task. Do not use it in place of the final conclusion JSON.
 {"fact_commit":{"description":"the confirmed fact"}}
 The description is the fact itself. Do not put long data blobs in it.
 

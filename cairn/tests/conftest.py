@@ -2,11 +2,21 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+import pytest
+
+from cairn.dispatcher.collaboration.phase import _PROJECT_GATES
+
 from cairn.dispatcher.config import DispatchConfig
 from cairn.dispatcher.protocol.client import ApiResult
 from cairn.dispatcher.workers.base import DriverResult
 from cairn.dispatcher.workers.health import HealthResult
 from cairn.server.models import Fact, Hint, Intent, ProjectDetail, ProjectMeta
+
+
+@pytest.fixture(autouse=True)
+def _isolate_phase_gates():
+    yield
+    _PROJECT_GATES.clear()
 
 
 def make_config() -> DispatchConfig:
@@ -114,6 +124,7 @@ class FakeClient:
     concluded: list[tuple[str, str, str, str]] = field(default_factory=list)
     completed: list[tuple[str, list[str], str, str]] = field(default_factory=list)
     created_intents: list[tuple[str, list[str], str, str]] = field(default_factory=list)
+    created_sources: list[str | None] = field(default_factory=list)
     released: list[tuple[str, str, str]] = field(default_factory=list)
     released_reasons: list[tuple[str, str]] = field(default_factory=list)
 
@@ -128,8 +139,12 @@ class FakeClient:
         self.completed.append((project_id, from_ids, description, worker))
         return ApiResult(200, {})
 
-    def create_intent(self, project_id: str, from_ids: list[str], description: str, creator: str) -> ApiResult:
+    def create_intent(
+        self, project_id: str, from_ids: list[str], description: str, creator: str,
+        source_next: str | None = None,
+    ) -> ApiResult:
         self.created_intents.append((project_id, from_ids, description, creator))
+        self.created_sources.append(source_next)
         return ApiResult(201, {})
 
     def release(self, project_id: str, intent_id: str, worker: str) -> ApiResult:

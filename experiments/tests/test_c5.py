@@ -37,6 +37,8 @@ class OfflineTests(unittest.TestCase):
         validate_offline_payload(base)
         validate_offline_payload(dict(base, store=False, stream_options={"include_usage": True}))
         validate_offline_payload(dict(base, tools=[{"type": "function", "function": {"name": "bash", "parameters": {"type": "object"}}}]))
+        validate_offline_payload(dict(base, messages=[{"role": "assistant", "content": None, "reasoning_content": "look at the file",
+            "tool_calls": [{"id": "c", "type": "function", "function": {"name": "bash", "arguments": "{}"}}]}]))
         bad = [dict(base, store=True), dict(base, store=0), dict(base, stream_options={"web_search": True}),
                dict(base, web_search=True), dict(base, upstream_url="https://offline.test"),
                dict(base, tools=[{"type": "web_search"}]), dict(base, tool_choice={"type": "web_search"}),

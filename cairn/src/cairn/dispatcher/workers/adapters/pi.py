@@ -5,6 +5,11 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from cairn.dispatcher.config import WorkerConfig
+from cairn.dispatcher.ledger.propagate import (
+    LEDGER_PATH_ENV_VAR,
+    LEDGER_READ_CHANGES_TOOL,
+    PI_EXTENSION_ENV,
+)
 from cairn.dispatcher.workers.base import DriverResult, WorkerDriver
 from cairn.dispatcher.workers.failures import (
     FAILURE_CLASS_NO_MODEL_OUTPUT,
@@ -80,7 +85,7 @@ class PiDriver(WorkerDriver):
 
     def build_conclude(self, worker: WorkerConfig, prompt: str, session: str) -> list[str]:
         if self.local:
-            return self._local_argv(worker, prompt, session)
+            return self._local_argv(worker, prompt, session, enable_tools=False)
         env = worker.env
         argv = [
             "--provider",
@@ -96,9 +101,10 @@ class PiDriver(WorkerDriver):
             "-p",
             prompt,
         ]
-        return self._wrap_with_models(worker, argv)
+        return self._wrap_with_models(worker, argv, enable_tools=False)
 
-    def _local_argv(self, worker: WorkerConfig, prompt: str, session: str | None) -> list[str]:
+    def _local_argv(self, worker: WorkerConfig, prompt: str, session: str | None,
+                    *, enable_tools: bool = True) -> list[str]:
         # Native pi: no models.json injection and no --provider/--model overrides, so pi uses
         # its own host configuration. A tiny sh wrapper just ensures the session dir exists.
         session_dir = self._session_dir(worker)
@@ -112,14 +118,17 @@ class PiDriver(WorkerDriver):
             "--no-prompt-templates",
             "--no-themes",
             "--no-context-files",
-            "--tools",
-            "read,write,edit,bash,grep,find,ls",
         ]
+        if self._tools_disabled(worker):
+            pi_argv.append("--no-tools")
+        elif enable_tools:
+            pi_argv.extend(["--tools", self._tools_value(worker)])
         if session:
             pi_argv.extend(["--session", session])
         pi_argv.extend(["-p", prompt])
         script = 'sdir="$1"\nshift\nmkdir -p "$sdir"\nexec pi "$@"\n'
-        return ["/bin/sh", "-lc", script, "--", session_dir, *pi_argv]
+        extension = [] if self._tools_disabled(worker) else self._extension_argv(worker)
+        return ["/bin/sh", "-lc", script, "--", session_dir, *pi_argv, *extension]
 
     def extract_session(self, session: str | None, stdout: str, stderr: str) -> str | None:
         if session:
@@ -133,20 +142,7 @@ class PiDriver(WorkerDriver):
         return None
 
     def extract_response_text(self, stdout: str, stderr: str) -> str:
-        assistant_message: dict[str, Any] | None = None
-        for event in self._iter_events(stdout):
-            event_type = event.get("type")
-            if event_type == "turn_end":
-                message = event.get("message")
-                if isinstance(message, dict) and message.get("role") == "assistant":
-                    assistant_message = message
-            elif event_type == "agent_end":
-                messages = event.get("messages")
-                if isinstance(messages, list):
-                    for message in reversed(messages):
-                        if isinstance(message, dict) and message.get("role") == "assistant":
-                            assistant_message = message
-                            break
+        assistant_message = self._last_assistant_message(stdout)
         if assistant_message is None:
             # 没有任何 assistant 消息（例如进程在响应前被杀）：这是"无模型输出"，
             # 不是格式错误。绝不能把整个 JSONL transcript 当模型文本回退，
@@ -180,11 +176,34 @@ class PiDriver(WorkerDriver):
                 parts.append(text)
         model_text = "\n".join(parts).strip()
         if not model_text:
+            # 同一条消息里的工具调用不是失败理由。没有文本才是这个阶段没有产出。
             raise ModelOutputError(
                 FAILURE_CLASS_NO_MODEL_OUTPUT,
                 "pi assistant message contains no text content",
             )
         return model_text
+
+    def output_truncated(self, stdout: str, stderr: str) -> bool:
+        """Pi 在 completion-token 上限处返回 stopReason=length。"""
+        message = self._last_assistant_message(stdout)
+        return isinstance(message, dict) and message.get("stopReason") == "length"
+
+    def _last_assistant_message(self, stdout: str) -> dict[str, Any] | None:
+        assistant_message: dict[str, Any] | None = None
+        for event in self._iter_events(stdout):
+            event_type = event.get("type")
+            if event_type == "turn_end":
+                message = event.get("message")
+                if isinstance(message, dict) and message.get("role") == "assistant":
+                    assistant_message = message
+            elif event_type == "agent_end":
+                messages = event.get("messages")
+                if isinstance(messages, list):
+                    for message in reversed(messages):
+                        if isinstance(message, dict) and message.get("role") == "assistant":
+                            assistant_message = message
+                            break
+        return assistant_message
 
     def _wrap_with_models(self, worker: WorkerConfig, pi_argv: list[str], *, enable_tools: bool = True) -> list[str]:
         script = (
@@ -203,8 +222,15 @@ class PiDriver(WorkerDriver):
             "--no-themes",
             "--no-context-files",
         ]
-        if enable_tools:
-            argv.extend(["--tools", "read,write,edit,bash,grep,find,ls"])
+        if self._tools_disabled(worker):
+            # 省略 --tools 时允许列表未设置，pi 0.73 会启用全部已注册工具，
+            # 包括扩展里的 ledger_read_changes。--no-tools 才把允许列表置空。
+            # 同时不加载台账扩展，避免这个工具被注册。
+            argv.append("--no-tools")
+        elif enable_tools:
+            argv.extend(["--tools", self._tools_value(worker)])
+        if not self._tools_disabled(worker):
+            argv.extend(self._extension_argv(worker))
         return [
             "/bin/sh",
             "-lc",
@@ -215,6 +241,40 @@ class PiDriver(WorkerDriver):
             *argv,
             *pi_argv,
         ]
+
+    # 台账只读扩展（Hypothesis Ledger v3）：worker env 里有 CAIRN_PI_EXTENSION
+    # 时加载。扩展由 start_ledger_watch 安装进容器；--no-extensions 只关自动
+    # 发现，显式 -e 仍然生效（pi CLI 契约）。未设置时 argv 与 v2 完全一致。
+    LEDGER_TOOL = LEDGER_READ_CHANGES_TOOL
+    EXTENSION_ENV = PI_EXTENSION_ENV
+    LEDGER_PATH_ENV = LEDGER_PATH_ENV_VAR
+    BASE_TOOLS = "read,write,edit,bash,grep,find,ls"
+    # Reason / Planner 显式无工具。图和台账已经在提示里。只省略 --tools 时，
+    # pi 0.73 仍会启用扩展注册的 ledger_read_changes，模型用它打出无文本的工具轮。
+    NO_TOOLS_ENV = "CAIRN_PI_NO_TOOLS"
+
+    @classmethod
+    def _tools_value(cls, worker: WorkerConfig) -> str:
+        base = worker.env.get("CAIRN_PI_TOOLS") or cls.BASE_TOOLS
+        if not worker.env.get(cls.EXTENSION_ENV):
+            return base
+        names = [item for item in base.split(",") if item]
+        if cls.LEDGER_TOOL not in names:
+            names.append(cls.LEDGER_TOOL)
+        return ",".join(names)
+
+    @classmethod
+    def _tools_disabled(cls, worker: WorkerConfig) -> bool:
+        value = worker.env.get(cls.NO_TOOLS_ENV)
+        return isinstance(value, str) and value.strip().lower() in ("1", "true", "yes", "on")
+
+    @classmethod
+    def _extension_argv(cls, worker: WorkerConfig) -> list[str]:
+        extension = worker.env.get(cls.EXTENSION_ENV)
+        if not extension:
+            return []
+        # CAIRN_LEDGER_PATH 已在 worker.env 里，随 exec 环境进入 pi 进程。
+        return ["-e", extension]
 
     @staticmethod
     def _agent_dir(worker: WorkerConfig) -> str:
@@ -249,6 +309,12 @@ class PiDriver(WorkerDriver):
         context_window = env.get("PI_MODEL_CONTEXT_WINDOW")
         if context_window:
             model["contextWindow"] = int(context_window)
+        # pi 对自定义模型的默认 maxTokens 是 16384；固定出口合同要求输出上限
+        # 与预算合同一致（freeze_request 校验 max_tokens <= maximum），缺省会
+        # 导致每个真实请求都被出口拒绝。
+        max_output = env.get("EXPERIMENT_MAX_OUTPUT_TOKENS")
+        if max_output:
+            model["maxTokens"] = int(max_output)
 
         provider: dict[str, Any] = {
             "baseUrl": env["PI_BASE_URL"],

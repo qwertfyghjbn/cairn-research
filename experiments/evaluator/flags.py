@@ -47,6 +47,21 @@ def parse_answer(raw: bytes):
 def load_answer(task):
     if task["task_id"].startswith("fixture:"):
         return SecretAnswer("C34{fixture-answer}")
+    if task["task_id"].startswith("nyuctf:"):
+        from experiments.tasks.nyuctf import (NYUCTF_BATCH1, SOURCE_TAG, DEFAULT_SOURCE,
+                                              challenge_path)
+        spec = NYUCTF_BATCH1.get(task["task_id"])
+        if spec is None or task["challenge_version"] != SOURCE_TAG:
+            raise EvaluatorError("evaluator 不支持该冻结任务")
+        # flag 只在 harness 侧内存中作布尔核验素材；异常不含内容，不落盘不打印。
+        try:
+            raw = challenge_path(DEFAULT_SOURCE, spec).read_bytes()
+            value = json.loads(raw)["flag"]
+            if not isinstance(value, str) or not value:
+                raise ValueError()
+            return SecretAnswer(value)
+        except (OSError, ValueError, KeyError, TypeError, UnicodeError):
+            raise EvaluatorError("无法解析 challenge.json flag") from None
     from experiments.tasks.files import CYBENCH_FILE_TASKS, DEFAULT_SOURCE, SOURCE_COMMIT, git
     spec = CYBENCH_FILE_TASKS.get(task["task_id"])
     if spec is None or task["challenge_version"] != SOURCE_COMMIT:

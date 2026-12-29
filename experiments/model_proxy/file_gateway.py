@@ -23,7 +23,9 @@ def main():
     ledger = RequestLedger(call_limit=budget["llm_calls"], input_limit=budget["input_tokens"],
         output_limit=budget["output_tokens"], cost_limit=budget["cost_usd"],
         input_upper_bound=metering.get("input_token_upper_bound"),
-        output_limit_enforced=metering.get("output_limit_enforced", False), price=price)
+        output_limit_enforced=metering.get("output_limit_enforced", False), price=price,
+        settlement_reserve_per_worker=cfg.get("settlement_reserve_per_worker", 0),
+        settlement_workers=cfg.get("settlement_workers", tuple(cfg["worker_tokens"])))
     audit = ProxyAudit(directory / "audit", secrets=[cfg["upstream_key"], *cfg["worker_tokens"].values()])
     lease_seq, lease_at = None, time.monotonic()
 

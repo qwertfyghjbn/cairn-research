@@ -3,7 +3,9 @@
 FIELDS = {"model", "messages", "stream", "stream_options", "max_tokens", "max_completion_tokens", "n",
           "temperature", "top_p", "stop", "frequency_penalty", "presence_penalty", "tools", "tool_choice",
           "parallel_tool_calls", "seed", "store"}
-TOOLS = {"read", "write", "edit", "bash", "grep", "find", "ls"}
+# ledger_read_changes 只读容器内台账文件，不引入托管联网能力。
+# Pi 会把它放进每次模型请求的 tools；不在白名单里时网关在转发前返回 400。
+TOOLS = {"read", "write", "edit", "bash", "grep", "find", "ls", "ledger_read_changes"}
 
 
 def validate_offline_payload(payload):
@@ -45,7 +47,9 @@ def validate_offline_payload(payload):
     elif choice not in ("auto", "none", "required"):
         raise ValueError("invalid tool choice")
     for message in payload.get("messages", []):
-        if not isinstance(message, dict) or set(message) - {"role", "content", "tool_calls", "tool_call_id", "name"}:
+        # reasoning_content 是实验室 DeepSeek 回传的本地思考文本。Pi 会在下一轮
+        # 原样带回；它不是托管联网能力，丢掉会导致后续请求在网关被 400。
+        if not isinstance(message, dict) or set(message) - {"role", "content", "tool_calls", "tool_call_id", "name", "reasoning_content"}:
             raise ValueError("invalid local message")
         content = message.get("content")
         if isinstance(content, list):

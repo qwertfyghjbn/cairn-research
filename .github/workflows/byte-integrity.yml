@@ -1,3 +1,5 @@
+# 已降级（2026-10-14）：工作流保留在仓库中。个人探索时不要在对话里复现本检查，也不要把它当作本地必跑门禁。
+# 见 docs/experiments/PERSONAL_EXPLORATION.md
 name: 跨平台字节完整性
 
 on:

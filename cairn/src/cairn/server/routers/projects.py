@@ -1,11 +1,14 @@
 from fastapi import APIRouter, HTTPException
 
+from cairn.dispatcher.collaboration.phase import project_gate
 from cairn.server.db import get_conn
 from cairn.server.models import (
     CompleteRequest,
     CreateProjectRequest,
     Fact,
     FactCommitRequest,
+    columns_for_commit,
+    fact_from_mapping,
     Hint,
     HeartbeatRequest,
     Intent,
@@ -51,8 +54,8 @@ def list_projects():
             SELECT p.*,
                 (SELECT COUNT(*) FROM facts WHERE project_id = p.id) AS fact_count,
                 (SELECT COUNT(*) FROM intents WHERE project_id = p.id) AS intent_count,
-                (SELECT COUNT(*) FROM intents WHERE project_id = p.id AND concluded_at IS NULL AND worker IS NOT NULL) AS working_intent_count,
-                (SELECT COUNT(*) FROM intents WHERE project_id = p.id AND concluded_at IS NULL AND worker IS NULL) AS unclaimed_intent_count,
+                (SELECT COUNT(*) FROM intents WHERE project_id = p.id AND concluded_at IS NULL AND superseded_at IS NULL AND worker IS NOT NULL) AS working_intent_count,
+                (SELECT COUNT(*) FROM intents WHERE project_id = p.id AND concluded_at IS NULL AND superseded_at IS NULL AND worker IS NULL) AS unclaimed_intent_count,
                 (SELECT COUNT(*) FROM hints WHERE project_id = p.id) AS hint_count
             FROM projects p
             ORDER BY p.created_at
@@ -127,11 +130,26 @@ def commit_fact(project_id: str, body: FactCommitRequest):
     with get_conn() as conn:
         check_project_active(conn, project_id)
         fid = next_fact_id(conn, project_id)
-        conn.execute(
-            "INSERT INTO facts (id, project_id, description) VALUES (?, ?, ?)",
-            (fid, project_id, body.description),
+        verification, claim, evidence, promotion_rejected = columns_for_commit(
+            body.verification,
+            body.claim,
+            body.evidence,
+            body.promotion_rejected,
         )
-        return Fact(id=fid, description=body.description)
+        conn.execute(
+            """INSERT INTO facts
+               (id, project_id, description, verification, claim, evidence, promotion_rejected)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (fid, project_id, body.description, verification, claim, evidence, promotion_rejected),
+        )
+        return Fact(
+            id=fid,
+            description=body.description,
+            verification=verification,
+            claim=claim,
+            evidence=evidence,
+            promotion_rejected=promotion_rejected,
+        )
 
 
 @router.get("/projects/{project_id}", response_model=ProjectDetail)
@@ -151,7 +169,7 @@ def get_project(project_id: str):
 
         return ProjectDetail(
             project=project_meta_from_row(row),
-            facts=[Fact(**dict(f)) for f in facts],
+            facts=[fact_from_mapping(f) for f in facts],
             intents=build_intents(conn, project_id),
             hints=[Hint(**dict(h)) for h in hints],
         )
@@ -203,6 +221,9 @@ def update_project_status(project_id: str, body: UpdateProjectStatusRequest):
 
 @router.post("/projects/{project_id}/reason/claim", response_model=ProjectMeta)
 def claim_project_reason(project_id: str, body: ReasonClaimRequest):
+    gate = project_gate(project_id)
+    if gate is not None and not gate.reason_claim_allowed():
+        raise HTTPException(409, "reason phase closed")
     with get_conn() as conn:
         check_project_active(conn, project_id)
         expire_reason_leases(conn, project_id)

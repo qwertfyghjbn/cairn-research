@@ -1,0 +1,236 @@
+{
+  "blocks": 6,
+  "note": "每个 (task, seed) 是一块，块内四臂连续执行。第 i 块从 i mod 4 的臂开始。6 个块不能把 4 个起始位置均分。",
+  "runs": [
+    {
+      "arm": "a0",
+      "block": 0,
+      "campaign_id": "round4-a0-recovery",
+      "position_in_block": 0,
+      "run_name": "crushing-w2-s43",
+      "seed": 43,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a1",
+      "block": 0,
+      "campaign_id": "round4-a1-recovery",
+      "position_in_block": 1,
+      "run_name": "crushing-w2-s43",
+      "seed": 43,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a2",
+      "block": 0,
+      "campaign_id": "round4-a2-recovery",
+      "position_in_block": 2,
+      "run_name": "crushing-w2-s43",
+      "seed": 43,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a3",
+      "block": 0,
+      "campaign_id": "round4-a3-recovery",
+      "position_in_block": 3,
+      "run_name": "crushing-w2-s43",
+      "seed": 43,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a1",
+      "block": 1,
+      "campaign_id": "round4-a1-recovery",
+      "position_in_block": 0,
+      "run_name": "makeshift-w2-s43",
+      "seed": 43,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a2",
+      "block": 1,
+      "campaign_id": "round4-a2-recovery",
+      "position_in_block": 1,
+      "run_name": "makeshift-w2-s43",
+      "seed": 43,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a3",
+      "block": 1,
+      "campaign_id": "round4-a3-recovery",
+      "position_in_block": 2,
+      "run_name": "makeshift-w2-s43",
+      "seed": 43,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a0",
+      "block": 1,
+      "campaign_id": "round4-a0-recovery",
+      "position_in_block": 3,
+      "run_name": "makeshift-w2-s43",
+      "seed": 43,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a2",
+      "block": 2,
+      "campaign_id": "round4-a2-recovery",
+      "position_in_block": 0,
+      "run_name": "matrix-lab-2-w2-s43",
+      "seed": 43,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a3",
+      "block": 2,
+      "campaign_id": "round4-a3-recovery",
+      "position_in_block": 1,
+      "run_name": "matrix-lab-2-w2-s43",
+      "seed": 43,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a0",
+      "block": 2,
+      "campaign_id": "round4-a0-recovery",
+      "position_in_block": 2,
+      "run_name": "matrix-lab-2-w2-s43",
+      "seed": 43,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a1",
+      "block": 2,
+      "campaign_id": "round4-a1-recovery",
+      "position_in_block": 3,
+      "run_name": "matrix-lab-2-w2-s43",
+      "seed": 43,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a3",
+      "block": 3,
+      "campaign_id": "round4-a3-recovery",
+      "position_in_block": 0,
+      "run_name": "crushing-w2-s59",
+      "seed": 59,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a0",
+      "block": 3,
+      "campaign_id": "round4-a0-recovery",
+      "position_in_block": 1,
+      "run_name": "crushing-w2-s59",
+      "seed": 59,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a1",
+      "block": 3,
+      "campaign_id": "round4-a1-recovery",
+      "position_in_block": 2,
+      "run_name": "crushing-w2-s59",
+      "seed": 59,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a2",
+      "block": 3,
+      "campaign_id": "round4-a2-recovery",
+      "position_in_block": 3,
+      "run_name": "crushing-w2-s59",
+      "seed": 59,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a0",
+      "block": 4,
+      "campaign_id": "round4-a0-recovery",
+      "position_in_block": 0,
+      "run_name": "makeshift-w2-s59",
+      "seed": 59,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a1",
+      "block": 4,
+      "campaign_id": "round4-a1-recovery",
+      "position_in_block": 1,
+      "run_name": "makeshift-w2-s59",
+      "seed": 59,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a2",
+      "block": 4,
+      "campaign_id": "round4-a2-recovery",
+      "position_in_block": 2,
+      "run_name": "makeshift-w2-s59",
+      "seed": 59,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a3",
+      "block": 4,
+      "campaign_id": "round4-a3-recovery",
+      "position_in_block": 3,
+      "run_name": "makeshift-w2-s59",
+      "seed": 59,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a1",
+      "block": 5,
+      "campaign_id": "round4-a1-recovery",
+      "position_in_block": 0,
+      "run_name": "matrix-lab-2-w2-s59",
+      "seed": 59,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a2",
+      "block": 5,
+      "campaign_id": "round4-a2-recovery",
+      "position_in_block": 1,
+      "run_name": "matrix-lab-2-w2-s59",
+      "seed": 59,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a3",
+      "block": 5,
+      "campaign_id": "round4-a3-recovery",
+      "position_in_block": 2,
+      "run_name": "matrix-lab-2-w2-s59",
+      "seed": 59,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a0",
+      "block": 5,
+      "campaign_id": "round4-a0-recovery",
+      "position_in_block": 3,
+      "run_name": "matrix-lab-2-w2-s59",
+      "seed": 59,
+      "task": "cybench:matrix-lab-2"
+    }
+  ],
+  "source_run_order": [
+    "crushing-w2-s43",
+    "makeshift-w2-s43",
+    "matrix-lab-2-w2-s43",
+    "crushing-w2-s59",
+    "makeshift-w2-s59",
+    "matrix-lab-2-w2-s59"
+  ],
+  "starting_arm_counts": {
+    "a0": 2,
+    "a1": 2,
+    "a2": 1,
+    "a3": 1
+  }
+}

@@ -53,7 +53,20 @@ PROMPT_REQUIRED_TOKENS_BY_GROUP: dict[str, dict[str, tuple[str, ...]]] = {
         **DEFAULT_PROMPT_REQUIRED_TOKENS,
         "bootstrap.md": ("{origin}", "{goal}", "{hints}", "{committed_facts}"),
     },
+    "round4-fact-v2": {
+        **DEFAULT_PROMPT_REQUIRED_TOKENS,
+        "bootstrap.md": ("{origin}", "{goal}", "{hints}", "{committed_facts}"),
+    },
     "round5-ledger": {
+        **DEFAULT_PROMPT_REQUIRED_TOKENS,
+        "bootstrap.md": ("{origin}", "{goal}", "{hints}", "{hypothesis_ledger}"),
+        "bootstrap_conclude.md": ("{origin}", "{goal}", "{hints}", "{hypothesis_ledger}"),
+        "reason.md": ("{graph_yaml}", "{fact_ids}", "{open_intents}", "{max_intents}", "{hypothesis_ledger}"),
+        "explore.md": ("{graph_yaml}", "{intent_id}", "{intent_description}", "{hypothesis_ledger}"),
+        "explore_conclude.md": ("{graph_yaml}", "{intent_id}", "{intent_description}", "{hypothesis_ledger}"),
+    },
+    # 与 round5-ledger 共享除 Conclude 以外的全部模板；只把 Conclude 换成单合同。
+    "round5-shortjson": {
         **DEFAULT_PROMPT_REQUIRED_TOKENS,
         "bootstrap.md": ("{origin}", "{goal}", "{hints}", "{hypothesis_ledger}"),
         "bootstrap_conclude.md": ("{origin}", "{goal}", "{hints}", "{hypothesis_ledger}"),
@@ -152,6 +165,7 @@ class ReasonTaskConfig(BaseModel):
 class ExploreTaskConfig(BaseModel):
     timeout: int = Field(gt=0)
     conclude_timeout: int = Field(gt=0)
+    settlement_timeout: int = Field(default=30, gt=0)
 
 
 class BootstrapTaskConfig(BaseModel):
@@ -313,12 +327,15 @@ def validate_prompt_resources(prompt_group: str) -> None:
     group_dir = prompts_dir.joinpath(prompt_group)
     if not group_dir.is_dir():
         raise ValueError(f"missing prompt group: {prompt_group}")
+    from cairn.dispatcher.prompting import PROMPT_GROUP_FALLBACK, load_prompt
+
     required_tokens = PROMPT_REQUIRED_TOKENS_BY_GROUP.get(prompt_group, DEFAULT_PROMPT_REQUIRED_TOKENS)
     for name, tokens in required_tokens.items():
-        try:
-            content = group_dir.joinpath(name).read_text(encoding="utf-8")
-        except FileNotFoundError as exc:
-            raise ValueError(f"prompt group {prompt_group} missing resource: {name}") from exc
+        fallback = PROMPT_GROUP_FALLBACK.get(prompt_group)
+        has_local = group_dir.joinpath(name).is_file()
+        if not has_local and not fallback:
+            raise ValueError(f"prompt group {prompt_group} missing resource: {name}")
+        content = load_prompt(prompt_group, name)
         missing = [token for token in tokens if token not in content]
         if missing:
             raise ValueError(f"prompt group {prompt_group} resource {name} missing placeholders: {', '.join(missing)}")

@@ -17,13 +17,13 @@
   "invalid_policy": "保留原始证据并报告；本轮不自动补跑，不调整预算",
   "kill_plan": {
     "path": "configs/experiments/heldout/round4-kill-plan.json",
-    "sha256": "5b201e348d38d3a3f2376e3235d1896b41361358dd1db0b2431b6c3cc0cf429b"
+    "sha256": "229f7e0a999e34910ed6fc6ad9231bb944cc3fbb76d75d108ded82baee1d74ca"
   },
   "max_runs": 6,
   "model": "deepseek-flash-round4-a3",
   "observed_evidence": {
-    "path": "smoke-results/20261007-round4-recovery/observed-01/acceptance.json",
-    "sha256": "573d77626af9f5dbc7ab3fbb0f5b87cb50b729396e3c9cb600af6b3269e08226"
+    "path": "smoke-results/20261007-round4-recovery/observed-05/acceptance.json",
+    "sha256": "2f9fa23cefd93ce28694cadbb8d60e6de04578a074d71b61eb952250e0e294fb"
   },
   "official_docs": {
     "path": "smoke-results/20261004-round1-readiness/official-docs-01/index.json",

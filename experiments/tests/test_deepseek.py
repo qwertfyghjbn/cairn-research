@@ -5,7 +5,7 @@ import json
 import threading
 import unittest
 from unittest.mock import patch
-from experiments.model_proxy.deepseek_bridge import DeepSeekBridge, freeze_request
+from experiments.model_proxy.deepseek_bridge import DeepSeekBridge, MAX_BODY, MAX_MAILBOX_FILE, freeze_request
 from experiments.budget.ledger import RequestLedger, AdmissionDenied
 
 
@@ -35,9 +35,15 @@ class FixedEndpointTests(unittest.TestCase):
                 freeze_request(request(**extra))
 
     def test_size_and_model_and_output_rejected(self):
-        for raw in (b"x" * (256 * 1024 + 1), request(model="other"), request(max_tokens=2049)):
+        for raw in (b"x" * (MAX_BODY + 1), request(model="other"), request(max_tokens=2049)):
             with self.assertRaises(ValueError):
                 freeze_request(raw)
+
+    def test_mailbox_file_limit_covers_largest_frozen_request(self):
+        # DRAIN 的上限若与 MAX_BODY 脱钩，请求会先过 freeze_request 再在出口容器被拒。
+        body = base64.b64encode(b"x" * MAX_BODY).decode()
+        mailbox_file = json.dumps({"id": "a" * 32, "body": body})
+        self.assertLessEqual(len(mailbox_file), MAX_MAILBOX_FILE)
 
     def test_shared_output_budget_unknown_reservation(self):
         ledger = RequestLedger(call_limit=2, output_limit=4, output_limit_enforced=True)

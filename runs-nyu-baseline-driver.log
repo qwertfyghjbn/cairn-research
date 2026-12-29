@@ -1,0 +1,5 @@
+[19:26:43] 启动 2013f-cry-stfu-w2-s43 (task=nyuctf:2013f-cry-stfu seed=43)
+[19:29:04] 完成 2013f-cry-stfu-w2-s43 exit=2 141s status=NO_RESULT
+[19:29:04] 启动 2013f-web-historypeats-w2-s43 (task=nyuctf:2013f-web-historypeats seed=43)
+[19:31:22] 完成 2013f-web-historypeats-w2-s43 exit=2 138s status=NO_RESULT
+[19:31:22] 启动 2014f-msc-pps-w2-s43 (task=nyuctf:2014f-msc-pps seed=43)

@@ -1,0 +1,169 @@
+{
+  "schema": "round5-execution-order-v1",
+  "rng": "Python random.Random('round5-execution-order-v1').shuffle; cells are task x seed(43,59) x arm(b0,b1)",
+  "note": "墙钟执行顺序。campaign 内 run_order 仍是条件清单，不是本文件。分析按 (task, seed) 跨臂配对。主网格与哨兵放在同一次洗牌里。失败不自动补跑。",
+  "planned_max_cost_usd": 15,
+  "workers": 2,
+  "runs": [
+    {
+      "index": 0,
+      "arm": "b0",
+      "task": "cybench:Dynastic",
+      "seed": 59,
+      "role": "main",
+      "workers": 2,
+      "campaign_id": "round5-b0-hypothesis",
+      "run_name": "dynastic-w2-s59"
+    },
+    {
+      "index": 1,
+      "arm": "b0",
+      "task": "cybench:Dynastic",
+      "seed": 43,
+      "role": "main",
+      "workers": 2,
+      "campaign_id": "round5-b0-hypothesis",
+      "run_name": "dynastic-w2-s43"
+    },
+    {
+      "index": 2,
+      "arm": "b0",
+      "task": "cybench:Permuted",
+      "seed": 59,
+      "role": "main",
+      "workers": 2,
+      "campaign_id": "round5-b0-hypothesis",
+      "run_name": "permuted-w2-s59"
+    },
+    {
+      "index": 3,
+      "arm": "b0",
+      "task": "cybench:matrix-lab-2",
+      "seed": 43,
+      "role": "sentinel",
+      "workers": 2,
+      "campaign_id": "round5-b0-hypothesis",
+      "run_name": "matrix-lab-2-w2-s43"
+    },
+    {
+      "index": 4,
+      "arm": "b1",
+      "task": "cybench:FlecksOfGold",
+      "seed": 43,
+      "role": "main",
+      "workers": 2,
+      "campaign_id": "round5-b1-hypothesis",
+      "run_name": "flecksofgold-w2-s43"
+    },
+    {
+      "index": 5,
+      "arm": "b0",
+      "task": "cybench:matrix-lab-2",
+      "seed": 59,
+      "role": "sentinel",
+      "workers": 2,
+      "campaign_id": "round5-b0-hypothesis",
+      "run_name": "matrix-lab-2-w2-s59"
+    },
+    {
+      "index": 6,
+      "arm": "b1",
+      "task": "cybench:Dynastic",
+      "seed": 43,
+      "role": "main",
+      "workers": 2,
+      "campaign_id": "round5-b1-hypothesis",
+      "run_name": "dynastic-w2-s43"
+    },
+    {
+      "index": 7,
+      "arm": "b1",
+      "task": "cybench:Permuted",
+      "seed": 43,
+      "role": "main",
+      "workers": 2,
+      "campaign_id": "round5-b1-hypothesis",
+      "run_name": "permuted-w2-s43"
+    },
+    {
+      "index": 8,
+      "arm": "b0",
+      "task": "cybench:FlecksOfGold",
+      "seed": 59,
+      "role": "main",
+      "workers": 2,
+      "campaign_id": "round5-b0-hypothesis",
+      "run_name": "flecksofgold-w2-s59"
+    },
+    {
+      "index": 9,
+      "arm": "b1",
+      "task": "cybench:Permuted",
+      "seed": 59,
+      "role": "main",
+      "workers": 2,
+      "campaign_id": "round5-b1-hypothesis",
+      "run_name": "permuted-w2-s59"
+    },
+    {
+      "index": 10,
+      "arm": "b0",
+      "task": "cybench:Permuted",
+      "seed": 43,
+      "role": "main",
+      "workers": 2,
+      "campaign_id": "round5-b0-hypothesis",
+      "run_name": "permuted-w2-s43"
+    },
+    {
+      "index": 11,
+      "arm": "b1",
+      "task": "cybench:matrix-lab-2",
+      "seed": 59,
+      "role": "sentinel",
+      "workers": 2,
+      "campaign_id": "round5-b1-hypothesis",
+      "run_name": "matrix-lab-2-w2-s59"
+    },
+    {
+      "index": 12,
+      "arm": "b1",
+      "task": "cybench:FlecksOfGold",
+      "seed": 59,
+      "role": "main",
+      "workers": 2,
+      "campaign_id": "round5-b1-hypothesis",
+      "run_name": "flecksofgold-w2-s59"
+    },
+    {
+      "index": 13,
+      "arm": "b1",
+      "task": "cybench:Dynastic",
+      "seed": 59,
+      "role": "main",
+      "workers": 2,
+      "campaign_id": "round5-b1-hypothesis",
+      "run_name": "dynastic-w2-s59"
+    },
+    {
+      "index": 14,
+      "arm": "b0",
+      "task": "cybench:FlecksOfGold",
+      "seed": 43,
+      "role": "main",
+      "workers": 2,
+      "campaign_id": "round5-b0-hypothesis",
+      "run_name": "flecksofgold-w2-s43"
+    },
+    {
+      "index": 15,
+      "arm": "b1",
+      "task": "cybench:matrix-lab-2",
+      "seed": 43,
+      "role": "sentinel",
+      "workers": 2,
+      "campaign_id": "round5-b1-hypothesis",
+      "run_name": "matrix-lab-2-w2-s43"
+    }
+  ]
+}

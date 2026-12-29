@@ -213,9 +213,11 @@ class LedgerManifestBlock(unittest.TestCase):
                 {"kind": "injection", "chars": 800, "hypotheses": 0},
                 {"kind": "watch_delta", "session_id": "s1", "assistant_turns": 3,
                  "blocks_submitted": 1, "ops_accepted": 2, "ops_rejected": 1,
+                 "malformed_blocks": 1, "payload_rejections": 1,
                  "ledger_bytes_last": 1200, "ledger_bytes_max": 1200, "store_failures": 0},
                 {"kind": "watch_delta", "session_id": "s2", "assistant_turns": 2,
                  "blocks_submitted": 0, "ops_accepted": 0, "ops_rejected": 0,
+                 "malformed_blocks": 0, "payload_rejections": 0,
                  "ledger_bytes_last": 1500, "ledger_bytes_max": 1500, "store_failures": 1},
             ]
             lines = [json.dumps(event, ensure_ascii=False, sort_keys=True) for event in events]
@@ -229,9 +231,67 @@ class LedgerManifestBlock(unittest.TestCase):
             self.assertEqual(block["observed_sessions"], 2)
             self.assertEqual(block["watch_totals"]["assistant_turns"], 5)
             self.assertEqual(block["watch_totals"]["store_failures"], 1)
+            self.assertEqual(block["watch_totals"]["malformed_blocks"], 1)
+            self.assertEqual(block["watch_totals"]["payload_rejections"], 1)
             self.assertEqual(block["watch_bytes_peak"], 1500)
             self.assertEqual(block["settings"]["policy_version"], LEDGER_SCHEMA)
             self.assertTrue(block["archived"]["archived"])
+
+    def test_closure_counts_separate_obligations_from_judgment_attempts(self):
+        import tempfile
+        from pathlib import Path
+
+        from experiments.runner import ledger_manifest_block
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            scratch = output / "_runtime"
+            scratch.mkdir()
+            (output / "artifacts").mkdir()
+            # 一条义务被两个 session 反复裁定：尝试次数 4，独立义务数 2。
+            events = [
+                {"kind": "closure_judgment", "closure_id": "c1", "complete": True, "session_id": "s1",
+                 "worker_id": "pi-001", "prompt_seq": 3, "write_rejected": None},
+                {"kind": "closure_judgment", "closure_id": "c1", "complete": True, "session_id": "s2",
+                 "worker_id": "pi-002", "prompt_seq": 3, "write_rejected": "snapshot_mismatch"},
+                {"kind": "closure_judgment", "closure_id": "c2", "complete": False, "session_id": "s1",
+                 "worker_id": "pi-001", "prompt_seq": 9, "write_rejected": None},
+                {"kind": "closure_judgment", "closure_id": "c2", "complete": False, "session_id": "s2",
+                 "worker_id": "pi-002", "prompt_seq": 9, "write_rejected": None},
+            ]
+            lines = [json.dumps(event, ensure_ascii=False, sort_keys=True) for event in events]
+            (scratch / "ledger-observations.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+            document = {
+                "revision": 6,
+                "v4lite": {"gate": "enforce", "metrics": {}},
+                "hypotheses": {},
+                "dependencies": {},
+                "obligations": {
+                    "c1": {"closure_id": "c1", "status": "complete", "trigger_kind": "attempt",
+                           "retry_count": 0, "targets": [{"ref": "h1", "state": "resolved"}]},
+                    "c2": {"closure_id": "c2", "status": "open", "trigger_kind": "attempt",
+                           "retry_count": 2, "targets": [{"ref": "h2", "state": "resolved"},
+                                                         {"ref": "h2/next@2", "state": "pending"}]},
+                },
+            }
+            (output / "artifacts" / "hypothesis-ledger.json").write_text(
+                json.dumps(document, ensure_ascii=False), encoding="utf-8")
+            file_run = types.SimpleNamespace(
+                ledger_path=LEDGER_PATH,
+                ledger_archived={"archived": True, "bytes": 1500, "sha256": "x" * 64})
+            block = ledger_manifest_block(fake_spec("b1"), file_run, scratch)
+
+            self.assertEqual(block["closures"]["distinct_closures"], 2)
+            self.assertEqual(block["closures"]["outcomes"], {"complete": 1, "unresolved": 0, "open": 1})
+            self.assertEqual([row["closure_id"] for row in block["closures"]["closures"]], ["c1", "c2"])
+            self.assertEqual(block["closures"]["closures"][1]["pending"], ["h2/next@2"])
+            self.assertEqual(block["closure_judgments"]["attempts"], 4)
+            self.assertEqual(block["closure_judgments"]["distinct_closures"], 2)
+            self.assertEqual(block["closure_judgments"]["complete_judgments"], 2)
+            self.assertEqual(block["closure_judgments"]["incomplete_judgments"], 2)
+            self.assertEqual(block["closure_judgments"]["attempts_by_closure"], {"c1": 2, "c2": 2})
+            self.assertEqual(block["closure_judgments"]["write_rejected"], 1)
+            self.assertEqual(block["closure_judgments"]["judging_sessions"], 2)
 
     def test_block_absent_without_ledger(self):
         import tempfile

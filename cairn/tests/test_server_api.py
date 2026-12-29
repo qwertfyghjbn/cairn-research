@@ -178,6 +178,53 @@ def test_live_reason_lease_rejects_competing_worker(client: TestClient) -> None:
     assert "worker-a" in response.json()["detail"]
 
 
+def test_intent_source_next_round_trips_and_rejects_bad_shape(client: TestClient) -> None:
+    """source_next 是可选的显式方向来源；给了就必须是 <hid>/next@<N>。"""
+    project_id = _create_project(client)
+
+    created = client.post(
+        f"/projects/{project_id}/intents",
+        json={
+            "from": ["origin"],
+            "description": "follow the recorded next",
+            "creator": "reasoner",
+            "source_next": "sess-1:h1/next@3",
+        },
+    )
+    assert created.status_code == 201
+    assert created.json()["source_next"] == "sess-1:h1/next@3"
+
+    listed = client.get(f"/projects/{project_id}").json()["intents"]
+    assert listed[0]["source_next"] == "sess-1:h1/next@3"
+
+    exported = client.get(f"/projects/{project_id}/export?format=yaml").text
+    assert "source_next: sess-1:h1/next@3" in exported
+
+    bad = client.post(
+        f"/projects/{project_id}/intents",
+        json={
+            "from": ["origin"],
+            "description": "bad ref",
+            "creator": "reasoner",
+            "source_next": "not-a-ref",
+        },
+    )
+    assert bad.status_code == 422
+
+
+def test_intent_source_next_is_optional(client: TestClient) -> None:
+    """没有 Next 来源的 Intent（新假设）是合法状态，不应被写进空值。"""
+    project_id = _create_project(client)
+
+    created = client.post(
+        f"/projects/{project_id}/intents",
+        json={"from": ["origin"], "description": "new hypothesis", "creator": "reasoner"},
+    )
+
+    assert created.status_code == 201
+    assert created.json()["source_next"] is None
+
+
 def test_project_creation_persists_disabled_bootstrap_and_exports_it(client: TestClient) -> None:
     response = client.post(
         "/projects",

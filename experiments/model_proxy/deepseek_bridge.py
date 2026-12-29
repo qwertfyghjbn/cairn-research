@@ -8,6 +8,7 @@ import base64
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 import re
 import select
 import socket
@@ -16,6 +17,7 @@ import time
 import traceback
 import uuid
 import hashlib
+from urllib.parse import urlsplit
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,7 +29,7 @@ ENDPOINT = "https://api.deepseek.com/chat/completions"
 MODEL = "deepseek-flash"
 PORT = 28643
 MAILBOX = Path("/tmp/c34/deepseek-mailbox")
-MAX_BODY = 256 * 1024
+MAX_BODY = 1024 * 1024
 MAX_RESPONSE = 8 * 1024**2
 ID = re.compile(r"[0-9a-f]{32}\Z")
 
@@ -66,6 +68,32 @@ def input_bound(raw, maximum=2048):
     # 不利用字符比例、tokenizer 或人工 fixture。1M 取二进制上限以涵盖两种单位解释。
     freeze_request(raw, maximum)
     return 1048576
+
+
+def lab_upstream():
+    """未设置时保持官方 DeepSeek。设置后从宿主进程直连实验室网关。"""
+    raw = os.environ.get("EXPERIMENT_LAB_UPSTREAM", "").strip()
+    if not raw:
+        return None
+    target = urlsplit(raw)
+    if target.scheme not in {"http", "https"} or not target.hostname or target.username or target.password:
+        raise ValueError("实验室上游 URL 无效")
+    port = target.port or (443 if target.scheme == "https" else 80)
+    path = target.path or "/chat/completions"
+    if not path.startswith("/"):
+        path = "/" + path
+    return target.scheme, target.hostname, port, path
+
+
+def apply_lab_model(body: bytes) -> bytes:
+    model = os.environ.get("EXPERIMENT_LAB_MODEL", "").strip()
+    if not model:
+        return body
+    payload = json.loads(body)
+    payload["model"] = model
+    # 实验室 LiteLLM 把 thinking 当成非法参数。去掉后由网关自己的默认行为生成正文。
+    payload.pop("thinking", None)
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
 
 
 def freeze_request(raw, maximum=2048):
@@ -141,13 +169,17 @@ def serve():
     server.serve_forever(poll_interval=0.05)
 
 
+# 邮箱文件是 base64 包裹的请求体，放大 4/3。这道上限必须随 MAX_BODY 同涨，否则
+# 请求先通过 freeze_request，再在出口容器的 DRAIN 里被 mailbox size 拒掉。
+MAX_MAILBOX_FILE = (MAX_BODY + 2) // 3 * 4 + 4096
+
 # 仅枚举研究侧创建的私有邮箱，不接收外部路径或执行模型命令。
-DRAIN = """import json,pathlib,re,os
+DRAIN = f"""import json,pathlib,re,os
 p=pathlib.Path('/tmp/c34/deepseek-mailbox'); rows=[]
 for f in sorted(p.glob('*')):
- if re.fullmatch(r'[0-9a-f]{32}\\.(request|cancel)',f.name):
+ if re.fullmatch(r'[0-9a-f]{{32}}\\.(request|cancel)',f.name):
   raw=f.read_bytes(); f.unlink()
-  if len(raw)>400000: raise ValueError('mailbox size')
+  if len(raw)>{MAX_MAILBOX_FILE}: raise ValueError('mailbox size')
   row=json.loads(raw); row['kind']=f.suffix[1:]; rows.append(row)
 print(json.dumps(rows))
 """
@@ -386,7 +418,7 @@ class DeepSeekBridge:
         admitted = None
         captured = bytearray()
         try:
-            body = freeze_request(base64.b64decode(row["body"], validate=True), self.maximum)
+            body = apply_lab_model(freeze_request(base64.b64decode(row["body"], validate=True), self.maximum))
             record["upstream_request_sha256"] = hashlib.sha256(body).hexdigest()
             if self.fault_profile == "before-send":
                 record["rejected_before_send"] = True
@@ -398,7 +430,15 @@ class DeepSeekBridge:
                 admitted = self.ledger.admit("mailbox", output_upper_bound=payload.get("max_tokens", payload.get("max_completion_tokens")), request_id=call)
                 record["budget_call_id"] = admitted
                 self.attempted += 1
-            conn = http.client.HTTPSConnection("api.deepseek.com", 443, timeout=self.timeout)
+            lab = lab_upstream()
+            if lab is None:
+                scheme, host, port, path = "https", "api.deepseek.com", 443, "/chat/completions"
+                conn = http.client.HTTPSConnection(host, port, timeout=self.timeout)
+            else:
+                scheme, host, port, path = lab
+                record["endpoint"] = f"{scheme}://{host}:{port}{path}"
+                connection_cls = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
+                conn = connection_cls(host, port, timeout=self.timeout)
             control["connection"] = conn
             # http.client 不读取代理环境变量，也不跟随 redirect；TLS 使用系统校验。
             conn.connect()
@@ -406,7 +446,7 @@ class DeepSeekBridge:
             if control["cancel"].is_set() or self.stop_event.is_set():
                 raise ConnectionAbortedError()
             record["transmission_started"] = True
-            conn.request("POST", "/chat/completions", body, {"Content-Type": "application/json",
+            conn.request("POST", path, body, {"Content-Type": "application/json",
                 "Authorization": "Bearer " + self.key, "Connection": "close"})
             record["request_sent"] = True
             record["sent_ns"] = time.monotonic_ns()

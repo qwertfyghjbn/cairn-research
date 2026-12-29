@@ -570,6 +570,27 @@ def _validate_cross_file(
     return errors
 
 
+_GRAPH_INTENT_FIELDS = (
+    "id", "from", "to", "description", "creator", "worker",
+    "last_heartbeat_at", "created_at", "concluded_at",
+)
+_GRAPH_FACT_FIELDS = ("id", "description")
+_GRAPH_HINT_FIELDS = ("id", "content", "creator", "created_at")
+
+
+def export_graph(graph: dict[str, Any]) -> dict[str, list]:
+    """协议快照只保留工单生命周期。Review 的内部列留在运行库和事件日志里。"""
+    return {
+        "facts": [_pick(row, _GRAPH_FACT_FIELDS) for row in graph.get("facts") or []],
+        "intents": [_pick(row, _GRAPH_INTENT_FIELDS) for row in graph.get("intents") or []],
+        "hints": [_pick(row, _GRAPH_HINT_FIELDS) for row in graph.get("hints") or []],
+    }
+
+
+def _pick(row: dict[str, Any], fields: tuple[str, ...]) -> dict[str, Any]:
+    return {key: row.get(key) for key in fields}
+
+
 def validate_run(run_dir: str | Path, *, schema_root: str | Path | None = None, mode="fast") -> None:
     """fast 仅结构/大小/引用；full 额外逐字节重算所有 artifact hash。"""
 

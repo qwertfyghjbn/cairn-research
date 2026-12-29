@@ -1,0 +1,35 @@
+{
+  "kind": "historical-provenance-gap",
+  "generation": "round4",
+  "identity_function": "experiments.model_proxy.deepseek_contract.software_identity",
+  "reconstruction": {
+    "commits_scanned": 88,
+    "commit_tree_hits": 0,
+    "head": "7e3fafa07a86f626f488a3ba603df628683824f1",
+    "head_tree_identity": "5a3bf7b670384ad2e073d01cc38d3f3250db24355fda28bc1412a6d6fee225c7",
+    "manifests_store_software_sha256": false,
+    "run_manifest_count": 24,
+    "run_manifest_git_commit": "5fbd91d0a3d29436b1a571cf02ad5ac34e0d3b08",
+    "run_manifest_tree_identity": "93510921c8dc5b78768d1ea632e811865cbedae063604eff6bc01656b835e2b2"
+  },
+  "records": [
+    {
+      "artifact": "smoke-results/20261007-round4-recovery/observed-01/acceptance.json",
+      "artifact_sha256": "573d77626af9f5dbc7ab3fbb0f5b87cb50b729396e3c9cb600af6b3269e08226",
+      "software_sha256": "88901b25a34b9368f75bda8b64fd306fb70ada15baaa02fb315b7dee57075bf4",
+      "archived_identity": null,
+      "reconstructable": false,
+      "gap_code": "workspace_bytes_not_archived",
+      "note": "HEAD 上四臂 campaign 钉住的 observed。提交树无法复原其中的 software_sha256。"
+    },
+    {
+      "artifact": "smoke-results/20261007-round4-recovery/observed-05/acceptance.json",
+      "artifact_sha256": "2f9fa23cefd93ce28694cadbb8d60e6de04578a074d71b61eb952250e0e294fb",
+      "software_sha256": "e5910e52d070f3ac7c1fda4ceb6811b67c3ee05e3ad2671ba8f387c4ad91d4c1",
+      "archived_identity": null,
+      "reconstructable": false,
+      "gap_code": "workspace_bytes_not_archived",
+      "note": "工作区 campaign 与 admission-03 的 a0–a3 使用的 observed。24 个 run 的 manifest 没有保存这个哈希。"
+    }
+  ]
+}

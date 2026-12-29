@@ -5,6 +5,33 @@ import sqlite3
 from cairn.server import db
 
 
+def test_configure_adds_fact_commit_state_columns(tmp_path, monkeypatch) -> None:
+    path = tmp_path / "legacy-facts.db"
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            """
+            CREATE TABLE facts (
+                id TEXT NOT NULL,
+                project_id TEXT NOT NULL,
+                description TEXT NOT NULL,
+                PRIMARY KEY (id, project_id)
+            )
+            """
+        )
+        conn.execute(
+            "INSERT INTO facts (id, project_id, description) VALUES ('origin', 'p', 'start')"
+        )
+
+    monkeypatch.setattr(db, "_db_path", None)
+    db.configure(path)
+
+    with db.get_conn() as conn:
+        row = conn.execute(
+            "SELECT verification, claim, evidence, promotion_rejected FROM facts WHERE id = 'origin'"
+        ).fetchone()
+    assert tuple(row) == (None, None, None, None)
+
+
 def test_configure_adds_bootstrap_enabled_to_legacy_projects_table(tmp_path, monkeypatch) -> None:
     path = tmp_path / "legacy.db"
     with sqlite3.connect(path) as conn:

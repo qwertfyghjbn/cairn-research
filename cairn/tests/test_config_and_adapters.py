@@ -80,6 +80,85 @@ def test_mock_worker_rejects_unknown_phase_configuration() -> None:
         )
 
 
+def test_pi_conclude_argv_disables_tools() -> None:
+    worker = WorkerConfig.model_validate(
+        {
+            "name": "pi-worker",
+            "type": "pi",
+            "task_types": ["explore"],
+            "max_running": 1,
+            "priority": 0,
+            "env": {
+                "PI_MODEL": "model",
+                "PI_BASE_URL": "http://api",
+                "PI_API_KEY": "secret",
+                "PI_PROVIDER_API": "openai-completions",
+                "PI_MODEL_CONTEXT_WINDOW": "131072",
+            },
+        }
+    )
+    argv = PiDriver().build_conclude(worker, "prompt", "session-1")
+    assert "--tools" not in argv
+    assert "--session" in argv
+    assert argv[-2:] == ["-p", "prompt"]
+
+
+def test_pi_execute_argv_disables_tools_and_ledger_extension() -> None:
+    """省略 --tools 仍会启用扩展工具。Reason / Planner 要 --no-tools，且不加载扩展。"""
+    worker = WorkerConfig.model_validate(
+        {
+            "name": "pi-worker",
+            "type": "pi",
+            "task_types": ["reason"],
+            "max_running": 1,
+            "priority": 0,
+            "env": {
+                "PI_MODEL": "model",
+                "PI_BASE_URL": "http://api",
+                "PI_API_KEY": "secret",
+                "PI_PROVIDER_API": "openai-completions",
+                "PI_MODEL_CONTEXT_WINDOW": "131072",
+                "CAIRN_PI_EXTENSION": "/tmp/ledger-extension.ts",
+                "CAIRN_PI_NO_TOOLS": "1",
+            },
+        }
+    )
+
+    result = PiDriver().build_execute(worker, "prompt", None)
+
+    assert "--no-tools" in result.argv
+    assert "--tools" not in result.argv
+    assert "-e" not in result.argv
+    assert "ledger_read_changes" not in result.argv
+    assert result.argv[-2:] == ["-p", "prompt"]
+
+
+def test_pi_execute_argv_keeps_tools_for_explore() -> None:
+    """无工具模式只对显式声明的会话生效，Explore 仍需要工具。"""
+    worker = WorkerConfig.model_validate(
+        {
+            "name": "pi-worker",
+            "type": "pi",
+            "task_types": ["explore"],
+            "max_running": 1,
+            "priority": 0,
+            "env": {
+                "PI_MODEL": "model",
+                "PI_BASE_URL": "http://api",
+                "PI_API_KEY": "secret",
+                "PI_PROVIDER_API": "openai-completions",
+                "PI_MODEL_CONTEXT_WINDOW": "131072",
+            },
+        }
+    )
+
+    result = PiDriver().build_execute(worker, "prompt", None)
+
+    assert "--tools" in result.argv
+    value = result.argv[result.argv.index("--tools") + 1]
+    assert "bash" in value
+
+
 def test_bundled_prompt_groups_have_required_placeholders() -> None:
     validate_prompt_resources("default")
     validate_prompt_resources("mock")

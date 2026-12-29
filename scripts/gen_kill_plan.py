@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "cairn" / "src"))
 
-from cairn.dispatcher.recovery.kill_plan import kill_fraction, kill_seconds
+from cairn.dispatcher.recovery.kill_plan import LABEL, kill_index
 
 
 def main() -> int:
@@ -18,15 +18,12 @@ def main() -> int:
     parser.add_argument("--arm", required=True)
     parser.add_argument("--task", required=True)
     parser.add_argument("--seed", type=int, required=True)
-    parser.add_argument("--budget-seconds", type=float, required=True)
     args = parser.parse_args()
-    fraction = kill_fraction(args.arm, args.task, args.seed)
     plan = {
         "arm": args.arm,
-        "budget_wall_clock_seconds": args.budget_seconds,
-        "fraction": fraction,
-        "kill_seconds": kill_seconds(args.arm, args.task, args.seed, args.budget_seconds),
         "kills_per_run": 1,
+        "planned_K": kill_index(args.arm, args.task, args.seed),
+        "policy_version": LABEL,
         "seed": args.seed,
         "task": args.task,
     }

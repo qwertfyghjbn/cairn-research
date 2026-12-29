@@ -54,9 +54,10 @@ class FlatPrice:
 class DeepSeekPrice:
     """官方缓存/分时合同。预留一律 peak 全 miss；账单未取得时不声称精确账单。
 
-    工作日峰时可能是中国公众假日，缺可信日历时该窗口费率未知。
-    只有整个发送前准入至响应结束区间确定为谷时才计算 usage 对应费用。
-    跨时段、缓存异常及缺 usage 保留全额预留，不能用零或估值结算。
+    结算按实际 cache hit/miss 与 output 计费。调用区间与工作日 UTC
+    [01,04) 或 [06,10) 相交则整段用峰时费率，否则用谷时费率。
+    不因缺公众假日日历或跨时段而拒结。
+    缓存异常、缺 usage、价格表失效或间隔超过 5 分钟仍保留全额预留。
     """
     def __init__(self, table):
         if table not in (DEEPSEEK_TABLE, DEEPSEEK_ROUND1_TABLE, DEEPSEEK_STABLE_TABLE):
@@ -79,25 +80,36 @@ class DeepSeekPrice:
         details = usage.get("details", {})
         hit, miss = details.get("prompt_cache_hit_tokens"), details.get("prompt_cache_miss_tokens")
         cached = details.get("prompt_tokens_details", {})
-        if (any(type(v) is not int or v < 0 for v in (hit, miss))
+        if "prompt_cache_hit_tokens" not in details and "prompt_cache_miss_tokens" not in details:
+            # 实验室网关经常只回 prompt/completion。整段输入按 cache miss 结算，
+            # 不再因此留住全额预留。字段在但类型或加总不对时仍保留预留。
+            tokens = usage.get("input_tokens")
+            if type(tokens) is not int or tokens < 0:
+                return None, "cache_usage_unknown"
+            hit, miss = 0, tokens
+        elif (any(type(v) is not int or v < 0 for v in (hit, miss))
                 or hit + miss != usage["input_tokens"] or not isinstance(cached, dict)
                 or ("cached_tokens" in cached and (type(cached["cached_tokens"]) is not int or cached["cached_tokens"] != hit))):
             return None, "cache_usage_unknown"
         a, b = datetime.fromisoformat(start), datetime.fromisoformat(end)
         if b < a or b - a > timedelta(minutes=5):
             return None, "billing_interval_unknown"
-        # 检查所有候选峰时区间相交；不猜测 Provider 的计价瞬间或公众假日。
-        day = a.replace(hour=0, minute=0, second=0, microsecond=0)
-        while day <= b:
-            if day.weekday() < 5:
-                for low, high in ((1, 4), (6, 10)):
-                    if a < day + timedelta(hours=high) and b >= day + timedelta(hours=low):
-                        return None, "period_or_holiday_unknown"
-            day += timedelta(days=1)
-        rate = self.table["off_peak"]
+        peak = self._overlaps_weekday_peak(a, b)
+        rate = self.table["peak"] if peak else self.table["off_peak"]
+        label = "peak" if peak else "off_peak"
         amount = (Decimal(rate["cache_hit"]) * hit + Decimal(rate["cache_miss"]) * miss
                   + Decimal(rate["output"]) * usage["output_tokens"]) / 1_000_000
-        return amount, "provider_usage_off_peak_tariff; invoice_unverified"
+        return amount, f"provider_usage_{label}_tariff; invoice_unverified"
+
+    def _overlaps_weekday_peak(self, start, end):
+        day = start.replace(hour=0, minute=0, second=0, microsecond=0)
+        while day <= end:
+            if day.weekday() < 5:
+                for low, high in ((1, 4), (6, 10)):
+                    if start < day + timedelta(hours=high) and end >= day + timedelta(hours=low):
+                        return True
+            day += timedelta(days=1)
+        return False
 
 
 def price_for(table):

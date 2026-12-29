@@ -7,7 +7,13 @@ import unittest
 from unittest.mock import patch
 
 from experiments.protocol.io import write_artifact_bytes, write_json_atomic
-from experiments.protocol.validate import ProtocolValidationError, validate_run
+from experiments.protocol.validate import (
+    ProtocolValidationError,
+    REPOSITORY_ROOT,
+    _validate_schema,
+    export_graph,
+    validate_run,
+)
 
 EXAMPLE = Path(__file__).resolve().parents[3] / "examples/run-v1/complete"
 
@@ -19,6 +25,40 @@ class FastValidationTests(unittest.TestCase):
         self.run = Path(shutil.copytree(EXAMPLE, Path(temporary.name) / "run"))
         self.ref = json.loads((self.run / "artifacts/index.jsonl").read_bytes())
         self.artifact = self.run / self.ref["relative_path"]
+
+    def test_protocol_export_keeps_intent_lifecycle_only(self):
+        raw = {
+            "facts": [{"id": "f001", "description": "known", "verification": "unverified"}],
+            "intents": [{
+                "id": "i005",
+                "from": ["f001"],
+                "to": None,
+                "description": "stop when the premise is refuted",
+                "creator": "reasoner",
+                "worker": None,
+                "last_heartbeat_at": None,
+                "created_at": "2026-10-23T10:00:00Z",
+                "concluded_at": None,
+                "superseded_at": "2026-10-23T10:04:00Z",
+                "superseded_reason": "premise refuted",
+                "supersede_requested_at": None,
+                "supersede_requested_reason": None,
+                "supersede_requested_revision": None,
+                "review_ledger_revision": 8,
+                "review_advice": None,
+                "review_note": None,
+            }],
+            "hints": [],
+        }
+        schema = json.loads((REPOSITORY_ROOT / "schemas" / "run-v2" / "graph-snapshot.schema.json").read_text(encoding="utf-8"))
+        exported = export_graph(raw)
+        self.assertNotIn("superseded_at", exported["intents"][0])
+        self.assertNotIn("review_advice", exported["intents"][0])
+        self.assertNotIn("verification", exported["facts"][0])
+        raw_errors = _validate_schema(raw["intents"], schema["properties"]["intents"], root_schema=schema, path="intents")
+        exported_errors = _validate_schema(exported["intents"], schema["properties"]["intents"], root_schema=schema, path="intents")
+        self.assertTrue(any("unknown property" in item for item in raw_errors))
+        self.assertEqual(exported_errors, [])
 
     def test_fast_does_not_hash_artifact_and_full_detects_same_size_corruption(self):
         raw = self.artifact.read_bytes()

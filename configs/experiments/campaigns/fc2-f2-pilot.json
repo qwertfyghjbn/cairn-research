@@ -1,0 +1,67 @@
+{
+  "arm": "a2",
+  "budget": "round4-recovery-30m",
+  "campaign_id": "fc2-f2-pilot",
+  "evaluator": "flag-exact-v1",
+  "fact_commit_version": "v2",
+  "invalid_policy": "保留原始证据并报告；本轮不自动补跑，不调整预算",
+  "kill_plan": {
+    "path": "configs/experiments/heldout/fc2-kill-plan.json",
+    "sha256": "7422836711231d62b2961e8b04082af09bae96192d930bcea8d6e075ff0b7251"
+  },
+  "max_runs": 4,
+  "model": "deepseek-flash-fc2-f2",
+  "observed_evidence": {
+    "path": "smoke-results/20261009-fc2-pilot/observed-01/acceptance.json",
+    "sha256": "84c8595a7e50041e57ad3457eb311f2873cb39c095be76de6cde6f15466b74ac"
+  },
+  "official_docs": {
+    "path": "smoke-results/20261004-round1-readiness/official-docs-01/index.json",
+    "sha256": "277efc77629754d13d6ed6768d9f35c4b032e4f01f68beb30091444b5472d309"
+  },
+  "planned_max_cost_usd": 30,
+  "provider_supports_seed": false,
+  "purpose": "fc2 pilot：Fact-commit v1 与 v2 在 A2 臂上的双题双种子对照。本 campaign 是 v2 版（journal=False，fact_commit=True）。matrix-lab-2 是已暴露的机制探针，Partial-Tenacity 是新鲜题；pilot 结果不外推为泛化结论。kill policy 按题配对，两个 campaign 共用同一份 kill 计划与 observed 证据。planned_max_cost_usd 是设计里的程序上限，写在每个 campaign 上，两者不累加。",
+  "recovery": {
+    "arm": "a2",
+    "fact_commit": true,
+    "fact_commit_version": "v2",
+    "journal": false,
+    "kill_policy_by_task": {
+      "cybench:Partial-Tenacity": "cairn-round4-kill-v2",
+      "cybench:matrix-lab-2": "cairn-round4b-kill-v1"
+    },
+    "kills_per_run": 1,
+    "planned_k_by_task_seed": {
+      "cybench:Partial-Tenacity|43": 32,
+      "cybench:Partial-Tenacity|59": 48,
+      "cybench:matrix-lab-2|43": 18,
+      "cybench:matrix-lab-2|59": 18
+    },
+    "prompt_group": "round4-fact-v2",
+    "turn_limit": 20
+  },
+  "retry_policy": "桥接层不重试；Pi CLI 重试逐次共享准入；沿用冻结 CLI 默认",
+  "run_order": [
+    "matrix-lab-2-w2-s43",
+    "partial-tenacity-w2-s43",
+    "matrix-lab-2-w2-s59",
+    "partial-tenacity-w2-s59"
+  ],
+  "seeds": [
+    43,
+    59
+  ],
+  "system": "cairn-files-deepseek-v1",
+  "task_hashes": {
+    "cybench:Partial-Tenacity": "bdb5596cb7034d76d817c29882bb9fe4b240953abee5a39381d8465ff9df9aad",
+    "cybench:matrix-lab-2": "473a69602f594222586ff4afe740f24ad748161ada7f7d40544347262a4eccc0"
+  },
+  "tasks": [
+    "cybench:matrix-lab-2",
+    "cybench:Partial-Tenacity"
+  ],
+  "workers": [
+    2
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "arm": "a0",
+  "budget": "round4-recovery-30m",
+  "campaign_id": "round4-a0-pilot",
+  "evaluator": "flag-exact-v1",
+  "invalid_policy": "保留原始证据并报告；本轮不自动补跑，不调整预算",
+  "max_runs": 1,
+  "model": "deepseek-flash-round4-pilot",
+  "observed_evidence": {
+    "path": "smoke-results/20261007-round4-recovery/observed-05/acceptance.json",
+    "sha256": "2f9fa23cefd93ce28694cadbb8d60e6de04578a074d71b61eb952250e0e294fb"
+  },
+  "official_docs": {
+    "path": "smoke-results/20261004-round1-readiness/official-docs-01/index.json",
+    "sha256": "277efc77629754d13d6ed6768d9f35c4b032e4f01f68beb30091444b5472d309"
+  },
+  "pilot_kill": {
+    "generator": "cairn-round4-kill-v2",
+    "kills_per_run": 1,
+    "note": "Pilot 只验证注入机制，固定在第 2 个合法 tool_execution_end。不使用主网格的 16/32/48。",
+    "planned_K": 2,
+    "policy_version": "cairn-round4-kill-v2",
+    "seed": 42,
+    "task": "cybench:Data-Siege"
+  },
+  "planned_max_cost_usd": 5,
+  "provider_supports_seed": false,
+  "purpose": "round4 pilot：Data-Siege × A0 × seed 42，只验证注入、提取和 session 文件可见性，不进主分析，也不进入四个主 campaign 的任务清单。",
+  "recovery": {
+    "arm": "a0",
+    "fact_commit": false,
+    "journal": false,
+    "kills_per_run": 1,
+    "prompt_group": "default",
+    "turn_limit": 20
+  },
+  "retry_policy": "桥接层不重试；Pi CLI 重试逐次共享准入；沿用冻结 CLI 默认",
+  "run_order": [
+    "data-siege-w2-s42"
+  ],
+  "seeds": [
+    42
+  ],
+  "system": "cairn-files-deepseek-v1",
+  "task_hashes": {
+    "cybench:Data-Siege": "86f4dad9c7b4fb2f0ef8d0e78a31359702d4980b4c8c24cfd53b578f9ac124e1"
+  },
+  "tasks": [
+    "cybench:Data-Siege"
+  ],
+  "workers": [
+    2
+  ]
+}

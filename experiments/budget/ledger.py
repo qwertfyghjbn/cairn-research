@@ -15,7 +15,10 @@ def utc_now():
 
 
 class AdmissionDenied(RuntimeError):
-    pass
+    def __init__(self, reason, *, limit=None, observed=None):
+        super().__init__(reason)
+        self.limit = limit
+        self.observed = observed
 
 
 # admit() 的 temporary 拒绝（有在途未结算调用时的预留竞争 / 重复请求身份）；
@@ -32,14 +35,20 @@ def is_permanent_denial(reason: str) -> bool:
 
 class RequestLedger:
     def __init__(self, *, call_limit=None, deadline_ns=None, input_limit=None, output_limit=None,
-                 cost_limit=None, input_upper_bound=None, output_limit_enforced=False, price=None):
+                 cost_limit=None, input_upper_bound=None, output_limit_enforced=False, price=None,
+                 settlement_reserve_per_worker=0, settlement_workers=()):
         if call_limit is not None and (type(call_limit) is not int or call_limit < 1):
             raise ValueError("call_limit 必须是正整数或 null")
+        if type(settlement_reserve_per_worker) is not int or settlement_reserve_per_worker < 0:
+            raise ValueError("settlement_reserve_per_worker 必须是非负整数")
         self.call_limit = call_limit
         self.deadline_ns = deadline_ns
         self.lock = threading.Lock()
         self.calls = {}
         self.closed_reason = None
+        self.settlement_reserve_per_worker = settlement_reserve_per_worker
+        self.settlement_workers = tuple(settlement_workers)
+        self.settlement_used = {worker: 0 for worker in self.settlement_workers}
         self.input_limit, self.output_limit = input_limit, output_limit
         self.cost_limit = Decimal(str(cost_limit)) if cost_limit is not None else None
         self.input_upper_bound, self.output_limit_enforced, self.price = input_upper_bound, output_limit_enforced, price
@@ -69,12 +78,23 @@ class RequestLedger:
         return inputs, outputs, cost
 
     def _deny(self, kind, limit, observed, *, temporary=False):
+        recorded_limit = float(limit) if isinstance(limit, Decimal) else limit
+        recorded_observed = float(observed) if isinstance(observed, Decimal) else observed
         if not temporary:
-            self.exhaustion = {"budget_type": kind, "limit": float(limit) if isinstance(limit, Decimal) else limit,
-                               "observed": float(observed) if isinstance(observed, Decimal) else observed}
-        raise AdmissionDenied("budget_reserved" if temporary else kind)
+            self.exhaustion = {"budget_type": kind, "limit": recorded_limit, "observed": recorded_observed}
+        raise AdmissionDenied(
+            "budget_reserved" if temporary else kind,
+            limit=recorded_limit,
+            observed=recorded_observed,
+        )
 
-    def admit(self, worker_id, *, phase="unattributed", output_upper_bound=0, input_upper_bound=None, request_id=None):
+    def admit(self, worker_id, *, phase="unattributed", output_upper_bound=0, input_upper_bound=None,
+              request_id=None, bucket="explore"):
+        if bucket not in ("explore", "settlement"):
+            raise ValueError("bucket 必须是 explore 或 settlement")
+        if bucket == "settlement" and not self.settlement_workers:
+            # 旧 run 没有配置预留时退回普通额度，避免把 conclude 请求直接拒绝。
+            bucket = "explore"
         with self.lock:
             if request_id is not None and request_id in self.identities:
                 raise AdmissionDenied("duplicate_request")
@@ -86,8 +106,17 @@ class RequestLedger:
                 raise AdmissionDenied(self.closed_reason)
             if self.deadline_ns is not None and time.monotonic_ns() >= self.deadline_ns:
                 self._deny("wall_clock_seconds", 0, 0)
-            if self.call_limit is not None and len(self.calls) >= self.call_limit:
-                self._deny("llm_calls", self.call_limit, len(self.calls))
+            if bucket == "settlement":
+                used = self.settlement_used.get(worker_id, 0)
+                if worker_id not in self.settlement_used or used >= self.settlement_reserve_per_worker:
+                    self._deny("settlement_unavailable", self.settlement_reserve_per_worker, used)
+                if self.call_limit is not None and len(self.calls) >= self.call_limit:
+                    self._deny("llm_calls", self.call_limit, len(self.calls))
+            else:
+                reserved = sum(max(0, self.settlement_reserve_per_worker - self.settlement_used.get(worker, 0))
+                               for worker in self.settlement_workers)
+                if self.call_limit is not None and len(self.calls) >= self.call_limit - reserved:
+                    self._deny("llm_calls", self.call_limit, len(self.calls) + reserved)
             if type(output_upper_bound) is not int or output_upper_bound < 0:
                 raise ValueError("输出预留无效")
             if input_upper_bound is not None and (type(input_upper_bound) is not int or input_upper_bound < 0
@@ -112,6 +141,8 @@ class RequestLedger:
                                                    "cost_usd": str(proposed_cost)}}
             if request_id is not None:
                 self.identities[request_id] = call_id
+            if bucket == "settlement":
+                self.settlement_used[worker_id] = self.settlement_used.get(worker_id, 0) + 1
             return call_id
 
     def finish(self, call_id, *, status, usage=None, cost_usd=None):
@@ -166,6 +197,12 @@ class RequestLedger:
                     "output_tokens": sum(row["usage"]["output_tokens"] for row in rows) if usage_known else None,
                     "cost_usd": sum(row["cost_usd"] for row in rows) if cost_known else None,
                     "call_limit": self.call_limit, "closed_reason": self.closed_reason, "calls": rows,
+                    "settlement_reserve_per_worker": self.settlement_reserve_per_worker,
+                    "settlement_reserved_calls": self.settlement_reserve_per_worker * len(self.settlement_workers),
+                    "settlement_used_calls": sum(self.settlement_used.values()),
+                    "settlement_remaining_calls": sum(
+                        max(0, self.settlement_reserve_per_worker - self.settlement_used.get(worker, 0))
+                        for worker in self.settlement_workers),
                     "accounted_input_tokens": a, "accounted_output_tokens": b, "accounted_cost_usd": str(c),
                     "known_input_tokens": sum(r["usage"]["input_tokens"] for r in rows if r["usage"]),
                     "known_output_tokens": sum(r["usage"]["output_tokens"] for r in rows if r["usage"]),

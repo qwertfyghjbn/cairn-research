@@ -20,6 +20,10 @@ FAILURE_CLASS_UPSTREAM_TIMEOUT = "upstream_timeout"
 FAILURE_CLASS_CLIENT_DISCONNECTED = "client_disconnected"
 FAILURE_CLASS_NO_MODEL_OUTPUT = "no_model_output"
 FAILURE_CLASS_CONTRACT_INVALID = "contract_invalid"
+FAILURE_CLASS_OUTPUT_TRUNCATED = "output_truncated"
+FAILURE_CLASS_SETTLEMENT_UNAVAILABLE = "settlement_unavailable"
+FAILURE_CLASS_SETTLEMENT_FAILURE = "settlement_failure"
+FAILURE_CLASS_PROVIDER_AUTH = "provider_auth_failed"
 
 FAILURE_CLASSES = (
     FAILURE_CLASS_BUDGET_EXHAUSTED,
@@ -28,6 +32,10 @@ FAILURE_CLASSES = (
     FAILURE_CLASS_CLIENT_DISCONNECTED,
     FAILURE_CLASS_NO_MODEL_OUTPUT,
     FAILURE_CLASS_CONTRACT_INVALID,
+    FAILURE_CLASS_OUTPUT_TRUNCATED,
+    FAILURE_CLASS_SETTLEMENT_UNAVAILABLE,
+    FAILURE_CLASS_SETTLEMENT_FAILURE,
+    FAILURE_CLASS_PROVIDER_AUTH,
 )
 
 # 模型代理预算准入的拒绝理由（experiments/budget/ledger.py AdmissionDenied 的
@@ -46,6 +54,8 @@ BUDGET_DENY_REASONS = frozenset(
 
 _TIMEOUT_MARKERS = ("timeout", "timed out", "etimedout", "deadline")
 _DISCONNECT_MARKERS = ("disconnect", "econnreset", "epipe", "connection closed", "closed connection")
+_AUTH_MARKERS = ("401", "403", "unauthorized", "invalid api key", "invalid_api_key",
+                 "authentication", "permission denied", "forbidden")
 
 
 class ModelOutputError(RuntimeError):
@@ -72,6 +82,8 @@ def classify_upstream_error(message: str) -> str:
         # 精确子串（"input_tokens"）而非词片段，避免把普通错误文本误判为预算拒绝。
         if reason in lowered:
             return FAILURE_CLASS_BUDGET_EXHAUSTED
+    if any(marker in lowered for marker in _AUTH_MARKERS):
+        return FAILURE_CLASS_PROVIDER_AUTH
     if any(marker in lowered for marker in _TIMEOUT_MARKERS):
         return FAILURE_CLASS_UPSTREAM_TIMEOUT
     if any(marker in lowered for marker in _DISCONNECT_MARKERS):

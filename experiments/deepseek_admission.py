@@ -35,8 +35,12 @@ class ComponentWriter:
 
 def controlled_tests(campaign):
     modules = ["experiments.tests.test_deepseek", "experiments.tests.test_deepseek_budget", "experiments.tests.test_c53"]
-    if campaign in {"round4a0", "round4a1", "round4a2", "round4a3"}:
+    if campaign in {"round4a0", "round4a1", "round4a2", "round4a3", "round4pilot"}:
         modules.append("experiments.tests.test_round4_campaign")
+    elif campaign in {"round4ba0", "round4ba1", "round4ba2", "round4ba3"}:
+        modules.append("experiments.tests.test_round4b_campaign")
+    elif campaign in {"fc2f1", "fc2f2"}:
+        modules.append("experiments.tests.test_fc2_pilot")
     elif campaign in {"round5b0", "round5b1", "round5pilot"}:
         modules.append("experiments.tests.test_round5_campaign")
     elif campaign:
@@ -59,6 +63,8 @@ def main():
     parser.add_argument("--campaign", choices=sorted(CAMPAIGNS), help="使用正式 campaign profile；仍只发送四个组件请求")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
+    from experiments.protocol.identity import protocol_identity
+    protocol_before = protocol_identity()
     report = {"status": "BLOCKED", "endpoint": ENDPOINT, "software_sha256": software_identity(),
         "contract_sha256": contract_identity(args.campaign),
         "scope": "DeepSeek non-thinking; text/local functions; bounded buffered SSE; call/wall/input/output/cost hard budgets; provider context ceiling; cached off-peak tariff; invoice unverified",
@@ -175,7 +181,11 @@ with urllib.request.urlopen(r,timeout=65) as response:
                 and egress["ledger"]["accounted_output_tokens"] <= spec.budget["output_tokens"]
                 and float(egress["ledger"]["accounted_cost_usd"]) <= spec.budget["cost_usd"])
             report["checks"]["cleanup"] = cleanup["passed"] and not cleanup["errors"]
-        if all(report["checks"].values()) and report["software_sha256"] == software_identity():
+        identity_current = report["software_sha256"] == software_identity()
+        if isinstance(args.campaign, str) and args.campaign.startswith(("round4b", "fc2")):
+            report["protocol_sha256"] = protocol_before
+            identity_current = identity_current and protocol_before == protocol_identity()
+        if all(report["checks"].values()) and identity_current:
             report["status"] = "PASSED"
         write_artifact_bytes(args.output / "report.json", canonical_bytes(report))
         if report["status"] == "PASSED":

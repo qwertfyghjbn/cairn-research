@@ -3,7 +3,7 @@ You will receive a YAML snapshot of the task graph. In the YAML graph, facts rep
 You will also be assigned a specific `Current Intent`. You only need to explore in the direction of this specific Intent and try to advance the task toward the goal described by Goal.
 
 # Output Requirements
-Return only one raw JSON object. Do not output anything else. The JSON must be valid, including proper escaping of quotation marks.
+The stage return value is one raw JSON object: the completion JSON shown in this section. The JSON must be valid, including proper escaping of quotation marks.
 
 When rejecting a task, return the following (under no circumstances should you reject; you are expected to handle the task seriously and professionally):
 ```json
@@ -22,7 +22,7 @@ Normal return example:
 - `description` should contain only the latest incremental facts discovered. Do not repeat information already present in the graph snapshot, and do not include redundant details that do not help advance Goal.
 
 # Intermediate fact commit
-When you confirm a key intermediate fact, append one raw JSON object on its own line and keep working. This does not finish the task. Do not use it in place of the final conclusion JSON.
+When you confirm a key intermediate fact, append one raw JSON object on its own line and keep working. This line is not the stage return value. The stage return value is still the one completion JSON above. This does not finish the task. Do not use it in place of the final conclusion JSON.
 {"fact_commit":{"description":"the confirmed fact"}}
 The description is the fact itself. Do not put long data blobs in it.
 

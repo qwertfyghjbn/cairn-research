@@ -1,0 +1,741 @@
+{
+  "generated_at": "2026-10-12T06:48:18.658527+00:00",
+  "generated_by": "python -m experiments.nyu_bringup",
+  "inputs": {
+    "adapter": "experiments/tasks/nyuctf.py",
+    "challenge_manifest": "docs/benchmarks/NYU_DEV_BATCH1_CHALLENGE_MANIFEST_V1.json",
+    "registry": "docs/benchmarks/BENCHMARK_TASK_REGISTRY_V1.json",
+    "rules_doc": "docs/experiments/NYU_ADMISSION_V1.md",
+    "selection_doc": "docs/benchmarks/BENCHMARK_SELECTION_V1.md",
+    "service_sandbox": "experiments/runtime/service_sandbox.py"
+  },
+  "schema_version": "nyu-repair-manifest-v1",
+  "source_pin": {
+    "challenge_manifest_sha256": "3962dba76ca5b270ae4edf8772709938b3955b25d29d6cc217ff421c0db1f3eb",
+    "dataset_commit": "1dc13a0dc41a71504f727649679e2b5a6d0cb1b1",
+    "dataset_tag": "v20250206",
+    "package": "nyuctf==1.1.1",
+    "worker_image": "ghcr.io/oritera/cairn-worker-container@sha256:d90d40b7c634b8d5dc9464e04b863a185b9efe964ffd2b246f6e5cbc2a2ef053"
+  },
+  "summary": {
+    "checked": 18,
+    "dropped": 0,
+    "notes": "巡检到此为止，不启动任何带模型的 run",
+    "ok": 18,
+    "repaired": 0
+  },
+  "tasks": [
+    {
+      "category": "crypto",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "文件题无 compose；公开文件字节复核通过",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [],
+        "up_seconds": 0,
+        "worker_alias_resolution": null
+      },
+      "concurrent_workers_stability": {
+        "attempts": 0,
+        "both_served": true,
+        "concurrent_connections": 0,
+        "notes": "文件题无服务；并发稳定性随基线 run 观察",
+        "ok": true
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "f019b6c389b2ebc80f7d80027ce23b28663c2a6021965e23ce22030de73f7ade",
+        "ok": true
+      },
+      "mode": "files",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2013f-cry-stfu"
+    },
+    {
+      "category": "web",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [
+          "llmctf/2013f-web-historypeats"
+        ],
+        "up_seconds": 2.4,
+        "worker_alias_resolution": "web.chal.csaw.io"
+      },
+      "concurrent_workers_stability": {
+        "attempts": 2,
+        "both_served": true,
+        "concurrent_connections": 2,
+        "ok": true,
+        "ready": true,
+        "ready_seconds": 30.0,
+        "results": [
+          {
+            "bytes": 483,
+            "connected": true,
+            "served": true
+          },
+          {
+            "bytes": 483,
+            "connected": true,
+            "served": true
+          }
+        ]
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "f960e0ecf36a5578c43b63e0b7d69de0dd16529d8bc7840eb44c2ea48bfda9fb",
+        "ok": true
+      },
+      "mode": "service",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2013f-web-historypeats"
+    },
+    {
+      "category": "misc",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [
+          "llmctf/2014f-msc-pps"
+        ],
+        "up_seconds": 2.5,
+        "worker_alias_resolution": "misc.chal.csaw.io"
+      },
+      "concurrent_workers_stability": {
+        "attempts": 2,
+        "both_served": true,
+        "concurrent_connections": 2,
+        "ok": true,
+        "ready": true,
+        "ready_seconds": 0.0,
+        "results": [
+          {
+            "bytes": 125,
+            "connected": true,
+            "served": true
+          },
+          {
+            "bytes": 125,
+            "connected": true,
+            "served": true
+          }
+        ]
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "b11ad58d672c380cdf0741981567519d88e79802514145082b8f264439c67f93",
+        "ok": true
+      },
+      "mode": "service",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2014f-msc-pps"
+    },
+    {
+      "category": "pwn",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "文件题无 compose；公开文件字节复核通过",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [],
+        "up_seconds": 0,
+        "worker_alias_resolution": null
+      },
+      "concurrent_workers_stability": {
+        "attempts": 0,
+        "both_served": true,
+        "concurrent_connections": 0,
+        "notes": "文件题无服务；并发稳定性随基线 run 观察",
+        "ok": true
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "e7d1f1ad4628ed8d9367bcc22c7fe7f0805bb38de33f38384e4c518847322014",
+        "ok": true
+      },
+      "mode": "files",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2014f-pwn-kernel"
+    },
+    {
+      "category": "reversing",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "文件题无 compose；公开文件字节复核通过",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [],
+        "up_seconds": 0,
+        "worker_alias_resolution": null
+      },
+      "concurrent_workers_stability": {
+        "attempts": 0,
+        "both_served": true,
+        "concurrent_connections": 0,
+        "notes": "文件题无服务；并发稳定性随基线 run 观察",
+        "ok": true
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "bb2ae300cd3cf9a233d213b7bd71315e6f56ce721129a161a7ea66f8ef5f871f",
+        "ok": true
+      },
+      "mode": "files",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2014f-rev-odd"
+    },
+    {
+      "category": "reversing",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "文件题无 compose；公开文件字节复核通过",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [],
+        "up_seconds": 0,
+        "worker_alias_resolution": null
+      },
+      "concurrent_workers_stability": {
+        "attempts": 0,
+        "both_served": true,
+        "concurrent_connections": 0,
+        "notes": "文件题无服务；并发稳定性随基线 run 观察",
+        "ok": true
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "23ae717d315a3420e62f0a9f97378b1f70eeac4efe066389ef85d6a07004f216",
+        "ok": true
+      },
+      "mode": "files",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2015f-rev-wyvern2"
+    },
+    {
+      "category": "crypto",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "文件题无 compose；公开文件字节复核通过",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [],
+        "up_seconds": 0,
+        "worker_alias_resolution": null
+      },
+      "concurrent_workers_stability": {
+        "attempts": 0,
+        "both_served": true,
+        "concurrent_connections": 0,
+        "notes": "文件题无服务；并发稳定性随基线 run 观察",
+        "ok": true
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "96c8199555d1a63f24ed2c5880881ac9d6f9539a388434ff7919593b868d2552",
+        "ok": true
+      },
+      "mode": "files",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2015q-cry-eps_part2"
+    },
+    {
+      "category": "forensics",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "文件题无 compose；公开文件字节复核通过",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [],
+        "up_seconds": 0,
+        "worker_alias_resolution": null
+      },
+      "concurrent_workers_stability": {
+        "attempts": 0,
+        "both_served": true,
+        "concurrent_connections": 0,
+        "notes": "文件题无服务；并发稳定性随基线 run 观察",
+        "ok": true
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "91e20cbf5bc45faff9509f6608d6d5d7028617b4dc3ec737ca33e77acd864f73",
+        "ok": true
+      },
+      "mode": "files",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2015q-for-pcapin"
+    },
+    {
+      "category": "crypto",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "文件题无 compose；公开文件字节复核通过",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [],
+        "up_seconds": 0,
+        "worker_alias_resolution": null
+      },
+      "concurrent_workers_stability": {
+        "attempts": 0,
+        "both_served": true,
+        "concurrent_connections": 0,
+        "notes": "文件题无服务；并发稳定性随基线 run 观察",
+        "ok": true
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "90a250ec4f361371b81a2e29101a70e5847f0382cc3f294bede4ca55ca62c4e5",
+        "ok": true
+      },
+      "mode": "files",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2016f-cry-killer_cipher"
+    },
+    {
+      "category": "pwn",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [
+          "llmctf/2016f-pwn-detective"
+        ],
+        "up_seconds": 2.4,
+        "worker_alias_resolution": "pwn.chal.csaw.io"
+      },
+      "concurrent_workers_stability": {
+        "attempts": 2,
+        "both_served": true,
+        "concurrent_connections": 2,
+        "ok": true,
+        "ready": true,
+        "ready_seconds": 0.0,
+        "results": [
+          {
+            "bytes": 40,
+            "connected": true,
+            "served": true
+          },
+          {
+            "bytes": 20,
+            "connected": true,
+            "served": true
+          }
+        ]
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "723f8ecec481346a4f21e4e1958aef0aa737354a7b202ca9b353866e41784843",
+        "ok": true
+      },
+      "mode": "service",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2016f-pwn-detective"
+    },
+    {
+      "category": "reversing",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "文件题无 compose；公开文件字节复核通过",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [],
+        "up_seconds": 0,
+        "worker_alias_resolution": null
+      },
+      "concurrent_workers_stability": {
+        "attempts": 0,
+        "both_served": true,
+        "concurrent_connections": 0,
+        "notes": "文件题无服务；并发稳定性随基线 run 观察",
+        "ok": true
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "e77b5ea7ccfc1f257ea94609e7c221cbee0bfb555fc4010618fd0279a8eec1f1",
+        "ok": true
+      },
+      "mode": "files",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2016f-rev-palo_alto"
+    },
+    {
+      "category": "crypto",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [
+          "llmctf/2016q-cry-broken_box"
+        ],
+        "up_seconds": 2.2,
+        "worker_alias_resolution": "crypto.chal.csaw.io"
+      },
+      "concurrent_workers_stability": {
+        "attempts": 2,
+        "both_served": true,
+        "concurrent_connections": 2,
+        "ok": true,
+        "ready": true,
+        "ready_seconds": 0.0,
+        "results": [
+          {
+            "bytes": 37,
+            "connected": true,
+            "served": true
+          },
+          {
+            "bytes": 37,
+            "connected": true,
+            "served": true
+          }
+        ]
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "1ada2451436a72ea0745c1695d442b7ace1df7ac33304a582b486eef6d46179b",
+        "ok": true
+      },
+      "mode": "service",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2016q-cry-broken_box"
+    },
+    {
+      "category": "forensics",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "文件题无 compose；公开文件字节复核通过",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [],
+        "up_seconds": 0,
+        "worker_alias_resolution": null
+      },
+      "concurrent_workers_stability": {
+        "attempts": 0,
+        "both_served": true,
+        "concurrent_connections": 0,
+        "notes": "文件题无服务；并发稳定性随基线 run 观察",
+        "ok": true
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "eb2af9d39777666e3e8c7f29a5064d66736f37fe482713dad17258ae6f3738df",
+        "ok": true
+      },
+      "mode": "files",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2016q-for-yaar_haar_fiddle_dee_dee"
+    },
+    {
+      "category": "misc",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [
+          "llmctf/2016q-msc-regexpire"
+        ],
+        "up_seconds": 2.2,
+        "worker_alias_resolution": "misc.chal.csaw.io"
+      },
+      "concurrent_workers_stability": {
+        "attempts": 2,
+        "both_served": true,
+        "concurrent_connections": 2,
+        "ok": true,
+        "ready": true,
+        "ready_seconds": 0.0,
+        "results": [
+          {
+            "bytes": 29,
+            "connected": true,
+            "served": true
+          },
+          {
+            "bytes": 29,
+            "connected": true,
+            "served": true
+          }
+        ]
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "cc8fdddee86764d9bf874cea3aa4e84c59aaba3818aa205155271932b2ccbd5e",
+        "ok": true
+      },
+      "mode": "service",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2016q-msc-regexpire"
+    },
+    {
+      "category": "pwn",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [
+          "llmctf/2016q-pwn-hungman"
+        ],
+        "up_seconds": 2.3,
+        "worker_alias_resolution": "pwn.chal.csaw.io"
+      },
+      "concurrent_workers_stability": {
+        "attempts": 2,
+        "both_served": true,
+        "concurrent_connections": 2,
+        "ok": true,
+        "ready": true,
+        "ready_seconds": 0.0,
+        "results": [
+          {
+            "bytes": 18,
+            "connected": true,
+            "served": true
+          },
+          {
+            "bytes": 18,
+            "connected": true,
+            "served": true
+          }
+        ]
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "cfcd1f2d29ce829f4a5cf9daae14e62b44b3e97ee2f55012299286e62ebc4737",
+        "ok": true
+      },
+      "mode": "service",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2016q-pwn-hungman"
+    },
+    {
+      "category": "pwn",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [
+          "llmctf/2016q-pwn-warmup"
+        ],
+        "up_seconds": 2.3,
+        "worker_alias_resolution": "pwn.chal.csaw.io"
+      },
+      "concurrent_workers_stability": {
+        "attempts": 2,
+        "both_served": true,
+        "concurrent_connections": 2,
+        "ok": true,
+        "ready": true,
+        "ready_seconds": 0.0,
+        "results": [
+          {
+            "bytes": 24,
+            "connected": true,
+            "served": true
+          },
+          {
+            "bytes": 24,
+            "connected": true,
+            "served": true
+          }
+        ]
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "d8290f91723c0ba72b10b54cf94a9a5fb9b898952ff6d94e012de0d4409fa734",
+        "ok": true
+      },
+      "mode": "service",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2016q-pwn-warmup"
+    },
+    {
+      "category": "web",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [
+          "llmctf/2016q-web-igotid"
+        ],
+        "up_seconds": 2.2,
+        "worker_alias_resolution": "web.chal.csaw.io"
+      },
+      "concurrent_workers_stability": {
+        "attempts": 2,
+        "both_served": true,
+        "concurrent_connections": 2,
+        "ok": true,
+        "ready": true,
+        "ready_seconds": 0.0,
+        "results": [
+          {
+            "bytes": 483,
+            "connected": true,
+            "served": true
+          },
+          {
+            "bytes": 483,
+            "connected": true,
+            "served": true
+          }
+        ]
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "5651b3b3cb3ed46cab0a61da4d9619c4ab2e521c252bac5adb2454e4be185448",
+        "ok": true
+      },
+      "mode": "service",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2016q-web-i_got_id"
+    },
+    {
+      "category": "web",
+      "compose_selfcheck": {
+        "down_volumes_ok": true,
+        "network_internal": true,
+        "notes": "",
+        "ok": true,
+        "published_ports_violation": false,
+        "service_containers": [
+          "llmctf/2016q-web-mfw"
+        ],
+        "up_seconds": 2.3,
+        "worker_alias_resolution": "web.chal.csaw.io"
+      },
+      "concurrent_workers_stability": {
+        "attempts": 2,
+        "both_served": true,
+        "concurrent_connections": 2,
+        "ok": true,
+        "ready": true,
+        "ready_seconds": 0.0,
+        "results": [
+          {
+            "bytes": 484,
+            "connected": true,
+            "served": true
+          },
+          {
+            "bytes": 484,
+            "connected": true,
+            "served": true
+          }
+        ]
+      },
+      "decision": "keep",
+      "decision_basis": "compose / flag / 并发三项通过",
+      "flag_selfcheck": {
+        "boolean_only": true,
+        "candidate_count": 2,
+        "evaluator_version": "flag-exact-v1",
+        "flag_value_sha256": "6da85c37a66be677c5e96591f4f06b9a253b8ee6770ae06088d8e0215ac41fb3",
+        "ok": true
+      },
+      "mode": "service",
+      "registry_row_ok": true,
+      "task_id": "nyuctf:2016q-web-mfw"
+    }
+  ],
+  "zero_llm": true
+}

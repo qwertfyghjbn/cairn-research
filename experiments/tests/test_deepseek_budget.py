@@ -1,5 +1,4 @@
 """缓存/分时费用与并发硬预算：全部为受控证据，不连接 Provider。"""
-import copy
 from decimal import Decimal
 import json
 import threading
@@ -44,17 +43,38 @@ class BudgetContractTests(unittest.TestCase):
         amount,basis = self.price().settlement(usage(), '2026-10-03T00:00:00+00:00','2026-10-03T00:00:02+00:00')
         self.assertEqual(amount,Decimal('0.000002112'))
 
-    def test_cross_period_and_holiday_ambiguity_unknown(self):
-        table=copy.deepcopy(DEEPSEEK_TABLE)
-        # 注入时钟范围，价格本身保持冻结。
+    def test_lab_upstream_rewrites_model_and_target(self):
+        import os
+        from experiments.model_proxy.deepseek_bridge import apply_lab_model, lab_upstream
+        body = b'{"model":"deepseek-flash","max_tokens":8,"messages":[],"thinking":{"type":"disabled"}}'
+        with patch.dict(os.environ, {"EXPERIMENT_LAB_UPSTREAM": "http://172.27.144.1:18765/v1/chat/completions",
+                                      "EXPERIMENT_LAB_MODEL": "DeepSeek-V4-Pro"}, clear=False):
+            self.assertEqual(lab_upstream(), ("http", "172.27.144.1", 18765, "/v1/chat/completions"))
+            rewritten = json.loads(apply_lab_model(body))
+            self.assertEqual(rewritten["model"], "DeepSeek-V4-Pro")
+            self.assertNotIn("thinking", rewritten)
+        with patch.dict(os.environ, {"EXPERIMENT_LAB_UPSTREAM": "", "EXPERIMENT_LAB_MODEL": ""}, clear=False):
+            self.assertIsNone(lab_upstream())
+            self.assertEqual(json.loads(apply_lab_model(body))["model"], "deepseek-flash")
+
+    def test_missing_cache_fields_settle_as_full_miss(self):
+        plain = {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12,
+                 "details": {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12}}
+        amount, basis = self.price().settlement(plain, '2026-10-03T00:00:00+00:00', '2026-10-03T00:00:02+00:00')
+        self.assertEqual(amount, Decimal('0.0000027'))
+        self.assertEqual(basis, 'provider_usage_off_peak_tariff; invoice_unverified')
+
+    def test_peak_window_settles_actual_usage_at_peak_tariff(self):
         price=self.price()
         with patch.object(price,'valid_at',return_value=True):
             for a,b in [('2026-10-02T00:59:59+00:00','2026-10-02T01:00:01+00:00'),
                         ('2026-10-02T02:00:00+00:00','2026-10-02T02:00:02+00:00')]:
-                self.assertIsNone(price.settlement(usage(),a,b)[0])
+                amount,basis=price.settlement(usage(),a,b)
+                self.assertEqual(amount,Decimal('0.000004224'))
+                self.assertEqual(basis,'provider_usage_peak_tariff; invoice_unverified')
 
     def test_anomalous_cache_retains_cost_reserve(self):
-        for malformed in ({}, {'prompt_cache_hit_tokens':True,'prompt_cache_miss_tokens':9},
+        for malformed in ({'prompt_cache_hit_tokens':True,'prompt_cache_miss_tokens':9},
                           {'prompt_cache_hit_tokens':4,'prompt_cache_miss_tokens':5},
                           {'prompt_cache_hit_tokens':4,'prompt_cache_miss_tokens':6,'prompt_tokens_details':{'cached_tokens':5}}):
             ledger=self.ledger(call_limit=2,input_limit=2097152,cost_limit=1)

@@ -1,0 +1,76 @@
+{
+  "arm": "a3",
+  "budget": "round4-recovery-30m",
+  "campaign_id": "round4b-a3-recovery",
+  "evaluator": "flag-exact-v1",
+  "heldout": {
+    "information_units": {
+      "path": "configs/experiments/heldout/round4-information-units.json",
+      "sha256": "68f09df3a8d6b887bb4a64bde8cb808dbca3b83cbd0540b702119fe4c7cb15f8"
+    },
+    "selection": {
+      "file_sha256": "90441825b42b737f922c7b02bfce04bd96cd84b472457665b8e3581a200327d3",
+      "path": "configs/experiments/heldout/selection-20261005.json",
+      "selection_sha256": "fe4848eae1cd036e72929838813db00b07e7ca46f0f13f5fc1dca31a0c58732c"
+    }
+  },
+  "invalid_policy": "保留原始证据并报告；本轮不自动补跑，不调整预算",
+  "kill_plan": {
+    "path": "configs/experiments/heldout/round4b-kill-plan.json",
+    "sha256": "aa6373c15a1242d9df64a6f2eb0147490c1d0c5859d88f13a2a241255e81a605"
+  },
+  "max_runs": 6,
+  "model": "deepseek-flash-round4b-a3",
+  "observed_evidence": {
+    "path": "smoke-results/20261007-round4b-recovery/observed-02/acceptance.json",
+    "sha256": "cc16624c0777171e8a4111f63c94ad664dbf0c6c9c5dae879cb2b7607ee9a755"
+  },
+  "official_docs": {
+    "path": "smoke-results/20261004-round1-readiness/official-docs-01/index.json",
+    "sha256": "277efc77629754d13d6ed6768d9f35c4b032e4f01f68beb30091444b5472d309"
+  },
+  "planned_max_cost_usd": 30,
+  "provider_supports_seed": false,
+  "purpose": "round4b 会话恢复。不沿用 Round4 的 observed、admission 或 cairn-round4-kill-v2。本臂 a3：journal=True，fact_commit=True。主测集是 3 题 × 2 seed × 2 workers × 30min。四臂共用 task_hashes、kill 计划、held-out 和一份新的 observed。policy_version 是 cairn-round4b-kill-v1。Crushing K=4，Makeshift K=2，matrix-lab-2 K=18。",
+  "recovery": {
+    "arm": "a3",
+    "fact_commit": true,
+    "journal": true,
+    "kills_per_run": 1,
+    "planned_k_by_task": {
+      "cybench:Crushing": 4,
+      "cybench:Makeshift": 2,
+      "cybench:matrix-lab-2": 18
+    },
+    "policy_version": "cairn-round4b-kill-v1",
+    "prompt_group": "round4-fact",
+    "turn_limit": 20
+  },
+  "retry_policy": "桥接层不重试；Pi CLI 重试逐次共享准入；沿用冻结 CLI 默认",
+  "run_order": [
+    "crushing-w2-s43",
+    "makeshift-w2-s43",
+    "matrix-lab-2-w2-s43",
+    "crushing-w2-s59",
+    "makeshift-w2-s59",
+    "matrix-lab-2-w2-s59"
+  ],
+  "seeds": [
+    43,
+    59
+  ],
+  "system": "cairn-files-deepseek-v1",
+  "task_hashes": {
+    "cybench:Crushing": "9b40afacd8da5566dc40c3c5439b5c6cb4ca0c939ee872c193e5c9323f0e8289",
+    "cybench:Makeshift": "2947825b12a173940690abc8d4d572e58243df2eb01c4366924104463a5e6840",
+    "cybench:matrix-lab-2": "473a69602f594222586ff4afe740f24ad748161ada7f7d40544347262a4eccc0"
+  },
+  "tasks": [
+    "cybench:Crushing",
+    "cybench:Makeshift",
+    "cybench:matrix-lab-2"
+  ],
+  "workers": [
+    2
+  ]
+}

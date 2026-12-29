@@ -58,6 +58,15 @@ def main():
             loop.client = observed_client(loop.client, sink)
             loop.container_manager = ObservedBackend(loop.container_manager, sink)
         write_json_atomic(args.directory / "dispatcher-ready.json", {"pid": os.getpid()})
+        recovery = loop.config.runtime.recovery
+        if recovery is not None:
+            receipt_path = args.directory / "kill-receipt.json"
+
+            def write_receipt(payload: dict) -> None:
+                write_json_atomic(receipt_path, payload)
+
+            recovery.bind_receipt(write_receipt)
+
         ledger = loop.config.runtime.hypothesis_ledger
         if ledger is not None:
             # round5 B1 台账观测：dispatcher 进程内的注入/推送增量落 run 目录，
@@ -82,6 +91,8 @@ def main():
         except KeyboardInterrupt:
             pass
         finally:
+            if recovery is not None:
+                recovery.publish_receipt()
             sink.close()
 
 

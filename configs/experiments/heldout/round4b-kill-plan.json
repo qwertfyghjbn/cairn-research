@@ -1,0 +1,209 @@
+{
+  "kills_per_run": 1,
+  "label": "cairn-round4b-kill-v1",
+  "note": "K_t = max(2, floor(0.5 * L_t))。L_t 沿用规划里已经冻结的最短正常结束长度。同一题的两个种子、四臂使用同一个 K。Makeshift 的 2 来自 L_t=4。",
+  "plans": [
+    {
+      "arm": "a0",
+      "kills_per_run": 1,
+      "planned_K": 4,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 43,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a0",
+      "kills_per_run": 1,
+      "planned_K": 2,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 43,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a0",
+      "kills_per_run": 1,
+      "planned_K": 18,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 43,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a0",
+      "kills_per_run": 1,
+      "planned_K": 4,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 59,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a0",
+      "kills_per_run": 1,
+      "planned_K": 2,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 59,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a0",
+      "kills_per_run": 1,
+      "planned_K": 18,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 59,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a1",
+      "kills_per_run": 1,
+      "planned_K": 4,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 43,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a1",
+      "kills_per_run": 1,
+      "planned_K": 2,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 43,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a1",
+      "kills_per_run": 1,
+      "planned_K": 18,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 43,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a1",
+      "kills_per_run": 1,
+      "planned_K": 4,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 59,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a1",
+      "kills_per_run": 1,
+      "planned_K": 2,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 59,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a1",
+      "kills_per_run": 1,
+      "planned_K": 18,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 59,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a2",
+      "kills_per_run": 1,
+      "planned_K": 4,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 43,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a2",
+      "kills_per_run": 1,
+      "planned_K": 2,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 43,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a2",
+      "kills_per_run": 1,
+      "planned_K": 18,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 43,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a2",
+      "kills_per_run": 1,
+      "planned_K": 4,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 59,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a2",
+      "kills_per_run": 1,
+      "planned_K": 2,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 59,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a2",
+      "kills_per_run": 1,
+      "planned_K": 18,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 59,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a3",
+      "kills_per_run": 1,
+      "planned_K": 4,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 43,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a3",
+      "kills_per_run": 1,
+      "planned_K": 2,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 43,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a3",
+      "kills_per_run": 1,
+      "planned_K": 18,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 43,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a3",
+      "kills_per_run": 1,
+      "planned_K": 4,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 59,
+      "task": "cybench:Crushing"
+    },
+    {
+      "arm": "a3",
+      "kills_per_run": 1,
+      "planned_K": 2,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 59,
+      "task": "cybench:Makeshift"
+    },
+    {
+      "arm": "a3",
+      "kills_per_run": 1,
+      "planned_K": 18,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 59,
+      "task": "cybench:matrix-lab-2"
+    }
+  ],
+  "policy_version": "cairn-round4b-kill-v1",
+  "seeds": [
+    43,
+    59
+  ],
+  "tasks": [
+    "cybench:Crushing",
+    "cybench:Makeshift",
+    "cybench:matrix-lab-2"
+  ]
+}

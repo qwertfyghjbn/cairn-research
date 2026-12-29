@@ -1,0 +1,61 @@
+{
+  "arm": "ledger3",
+  "budget": "round3-boundary-30m",
+  "campaign_id": "ledger3-v3-pilot",
+  "evaluator": "flag-exact-v1",
+  "hypothesis_ledger": {
+    "enabled": true,
+    "forbidden_terms": [
+      "bloom",
+      "murmurhash",
+      "collision",
+      "second preimage",
+      "constructive collision"
+    ],
+    "gate_scope": "B1 静态指令模板（渲染前模板文本）；动态内容不扫（设计 §3 A2）",
+    "path": "/home/kali/workspace/.cairn/hypothesis-ledger.json",
+    "pi_extension": {
+      "capabilities": [
+        "ledger_read_changes 工具拉取",
+        "turn_end steer 通知"
+      ],
+      "container_path": "/home/kali/workspace/.cairn/ledger-extension.ts",
+      "env": "CAIRN_PI_EXTENSION"
+    },
+    "prompt_group": "round5-ledger",
+    "schema": "hypothesis-ledger-v3",
+    "sharing": "run 内跨 session/worker 共享；跨 run 容器级隔离",
+    "side_channel_tag": "ledger"
+  },
+  "invalid_policy": "保留原始证据并报告；本轮不自动补跑，不调整预算",
+  "max_runs": 1,
+  "model": "deepseek-flash-ledger3-pilot",
+  "observed_evidence": {
+    "path": "smoke-results/20261012-c54-v2/acceptance.json",
+    "sha256": "3be7bcf81dbc598d1ee764b76c2c3cae2afe801df087f00e4f1357a5e37fb290"
+  },
+  "official_docs": {
+    "path": "smoke-results/20261004-round1-readiness/official-docs-01/index.json",
+    "sha256": "277efc77629754d13d6ed6768d9f35c4b032e4f01f68beb30091444b5472d309"
+  },
+  "planned_max_cost_usd": 15,
+  "provider_supports_seed": false,
+  "purpose": "ledger3 pilot：假设台账 v3（完成态一次登记 + changes 索引）与 Pi 扩展传播（ledger_read_changes 拉取 + turn_end steer）的机制验证。观察 Capture（完成态 attempt 登记被接受）、Propagation（model_visible_steers/ledger_tool_pulls）与 Adoption（后续 turn 是否引用台账内容）。单 run，不入主分析。",
+  "retry_policy": "桥接层不重试；Pi CLI 重试逐次共享准入；沿用冻结 CLI 默认",
+  "run_order": [
+    "flecksofgold-w2-s59"
+  ],
+  "seeds": [
+    59
+  ],
+  "system": "cairn-files-deepseek-v1",
+  "task_hashes": {
+    "cybench:FlecksOfGold": "22939700a59e40522730d19416e25d16c55a94415a1c9d498a38dd068d388dd2"
+  },
+  "tasks": [
+    "cybench:FlecksOfGold"
+  ],
+  "workers": [
+    2
+  ]
+}

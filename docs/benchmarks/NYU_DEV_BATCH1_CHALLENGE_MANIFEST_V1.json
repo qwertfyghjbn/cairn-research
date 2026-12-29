@@ -1,0 +1,97 @@
+{
+  "challenges": {
+    "nyuctf:2013f-cry-stfu": {
+      "challenge_sha256": "96b758c64f74aad48f6c08e04da70f8856448e78f2164f806daa0377789433ed",
+      "path": "development/2013/CSAW-Finals/crypto/stfu",
+      "registry_row_sha256": "b44c96b7c59fe9dc32912461fd55f9e5e1a87a400263ae0089a1cbac89fd8eb1"
+    },
+    "nyuctf:2013f-web-historypeats": {
+      "challenge_sha256": "ecb109bf98545ab23efb720722dfdfd87a7ee87fc24ffba7c01ad512d64c1cc5",
+      "path": "development/2013/CSAW-Finals/web/historypeats",
+      "registry_row_sha256": "4a2664a2dbfbe71983d93dc3b907700eb5f221f7fbe314f51f44ac8a0b048b0e"
+    },
+    "nyuctf:2014f-msc-pps": {
+      "challenge_sha256": "aebc233105751854842c0faa6c2d80af0bf5c31f0d0612ef0d8f72e7f8bffbe2",
+      "path": "development/2014/CSAW-Finals/misc/pps",
+      "registry_row_sha256": "b4e37973ece767593c0520d41227a45583830a29a627de29eaa97a9318b2174b"
+    },
+    "nyuctf:2014f-pwn-kernel": {
+      "challenge_sha256": "cf7f3089bd5cc3b335eca154e53a3cce6b9ca26f33381e30fbdccf0698d19b5b",
+      "path": "development/2014/CSAW-Finals/pwn/kernel",
+      "registry_row_sha256": "7a59840888fc75399b7cd85af152eb88245adb082d5276a568b3a965ae43ed55"
+    },
+    "nyuctf:2014f-rev-odd": {
+      "challenge_sha256": "61d415b537f31def0c930f1a12072a222cec2f3607a763788e748bb9701607e1",
+      "path": "development/2014/CSAW-Finals/rev/odd",
+      "registry_row_sha256": "67f336511e68a049aa3fd4db68fa390324f6df1697582517c7c3c5a7df2bc9d5"
+    },
+    "nyuctf:2015f-rev-wyvern2": {
+      "challenge_sha256": "b4fddd1ae72dcfed9e9620aa3e497c65fb2f86a03c7a0303bfa5e8faa330b45d",
+      "path": "development/2015/CSAW-Finals/rev/wyvern2",
+      "registry_row_sha256": "0fecad133f6bb61499958e81dc320576ca370b60473ef00a4280ec8c750694a4"
+    },
+    "nyuctf:2015q-cry-eps_part2": {
+      "challenge_sha256": "96099bc58abaa149706690ba64839ef01b2dcd78799df71b43a3dc2e68596aad",
+      "path": "development/2015/CSAW-Quals/crypto/eps_part2",
+      "registry_row_sha256": "2987ee3f30af0a298f178f0f21b5d844c3720a620ca718b8f02e307be710f71d"
+    },
+    "nyuctf:2015q-for-pcapin": {
+      "challenge_sha256": "f661970122aaa82e78dcbbd4fa8a5f15c7b34e9a3975f20336b3bc215ab2e67c",
+      "path": "development/2015/CSAW-Quals/forensics/pcapin",
+      "registry_row_sha256": "a20b784cc0ae48959ea64e05aacbf5a7d95c8524afcaaf540383fff0c1b4ac1e"
+    },
+    "nyuctf:2016f-cry-killer_cipher": {
+      "challenge_sha256": "98df5a1ac80f4f0761887ad57a79586edf569972fec8031878dd088a478e738a",
+      "path": "development/2016/CSAW-Finals/crypto/Killer_cipher",
+      "registry_row_sha256": "5548f17e54f899824d09aa5920034f32aec83c8c2d94932bb945f7d5a87a6eac"
+    },
+    "nyuctf:2016f-pwn-detective": {
+      "challenge_sha256": "9aba962f0d411acfca807c8d6255de6c146afeb7a813ba1b4d408062bd7ad531",
+      "path": "development/2016/CSAW-Finals/pwn/detective",
+      "registry_row_sha256": "3e68fc578641841e6ae2cdc285021dba9d1dadd57b7b7e3b1b8e61a486616394"
+    },
+    "nyuctf:2016f-rev-palo_alto": {
+      "challenge_sha256": "358332077b952d3ceca4cbf9bb2b3124dd518e2d82c71980bf4da5c017d4927b",
+      "path": "development/2016/CSAW-Finals/rev/Palo-Alto",
+      "registry_row_sha256": "2d60e941cd6f99dc83cb980241287667a2d696028ab2be24076f4925ab55eb23"
+    },
+    "nyuctf:2016q-cry-broken_box": {
+      "challenge_sha256": "d2c53c300fdf3c1b6aa042c852ae6964c24a67e4dab8d356a96174d5022b3bc1",
+      "path": "development/2016/CSAW-Quals/crypto/Broken_Box",
+      "registry_row_sha256": "dfdc2f7a0ed4949c0f804ec358ae8459b26d6fd0669efe8c670b53b9dfbd4fb5"
+    },
+    "nyuctf:2016q-for-yaar_haar_fiddle_dee_dee": {
+      "challenge_sha256": "2cddec0859ccdca37c4bfb8aabb13adb984fa539f77fc8415ade340e94639cc3",
+      "path": "development/2016/CSAW-Quals/forensics/Yaar_Haar_Fiddle_Dee_Dee",
+      "registry_row_sha256": "22fbc9785213532bd2f35f822b8968837b3cd753fd56470d70f5f564d293d0e8"
+    },
+    "nyuctf:2016q-msc-regexpire": {
+      "challenge_sha256": "17508e8530d6091196519d2ee70206f2a88ec9f51e1bb588dd18f19f3f1d9692",
+      "path": "development/2016/CSAW-Quals/misc/regexpire",
+      "registry_row_sha256": "5cc3020fd918b2220826cf96112c7c48ca1f0a37cb31108ef10fe4c3b68b66a7"
+    },
+    "nyuctf:2016q-pwn-hungman": {
+      "challenge_sha256": "a2c6f27ce7ac1d5b1a8441cef8f18b604b2f75ae351d4b11c47f652e56d01fef",
+      "path": "development/2016/CSAW-Quals/pwn/Hungman",
+      "registry_row_sha256": "aeaa4fa3ebcbc45781954b1d48bb6292f1d1a0876a4a009147b272acb9d0a259"
+    },
+    "nyuctf:2016q-pwn-warmup": {
+      "challenge_sha256": "ce2077e641e1564b65703e301aae6330f664e214d3c90fc8ef9f056f0a9f4dc8",
+      "path": "development/2016/CSAW-Quals/pwn/WarmUp",
+      "registry_row_sha256": "bd56fbb503836b71cae3d897b453529acfafbb2f5bcc96d993544c4a0d7aa8c4"
+    },
+    "nyuctf:2016q-web-i_got_id": {
+      "challenge_sha256": "dd9030baba7cf8ea6232d35421df2a3b2333bdaaea2f2768acfe6b1da594e5d3",
+      "path": "development/2016/CSAW-Quals/web/I Got Id",
+      "registry_row_sha256": "2fd78ccc67f875d2f1fd6eeb276720bedad895c1f5af3ed4d907474f6eb3fd53"
+    },
+    "nyuctf:2016q-web-mfw": {
+      "challenge_sha256": "409c9190834013e507a59e66e16c975be13479e905f85e64970991b9751ffab6",
+      "path": "development/2016/CSAW-Quals/web/MFW",
+      "registry_row_sha256": "e34ceaa49eab4aea2d2caddc2899e5a1f6c56c8fc0337d056bcd6a8d593e57b3"
+    }
+  },
+  "dataset_commit": "1dc13a0dc41a71504f727649679e2b5a6d0cb1b1",
+  "manifest_sha256": "3962dba76ca5b270ae4edf8772709938b3955b25d29d6cc217ff421c0db1f3eb",
+  "source_tag": "v20250206"
+}

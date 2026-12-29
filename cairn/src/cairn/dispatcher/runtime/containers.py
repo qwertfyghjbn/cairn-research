@@ -6,6 +6,7 @@ import logging
 from pathlib import PurePosixPath
 import tarfile
 import threading
+import uuid
 
 import docker
 from docker.errors import APIError, DockerException, NotFound
@@ -15,6 +16,24 @@ from cairn.dispatcher.config import ContainerConfig
 from cairn.dispatcher.runtime.process import ManagedProcess
 
 LOG = logging.getLogger(__name__)
+
+
+class ContainerReadError(RuntimeError):
+    """容器读取的传输层失败，与文件内容损坏区分开。
+
+    台账 store 对读到的非法文档会隔离原文件并从空文档重建；传输截断若被误判为
+    文档损坏，就会把健康台账清掉。所以这里带上可判定的传输特征。
+    """
+
+    def __init__(self, container_name: str, path: str, payload: bytes, reason: str):
+        self.container_name = container_name
+        self.path = path
+        self.payload_length = len(payload)
+        self.payload_mod4 = len(payload) % 4
+        self.reason = reason
+        super().__init__(
+            f"container read truncated or contaminated container={container_name} path={path} "
+            f"bytes={self.payload_length} mod4={self.payload_mod4} reason={reason}")
 
 
 class ContainerManager:
@@ -251,10 +270,15 @@ class ContainerManager:
             archive.addfile(info, io.BytesIO(payload))
         return archive_path, stream.getvalue()
 
+    @staticmethod
+    def _replacement_temporary(path: str) -> str:
+        """同一路径的并发替换各用自己的临时名，避免后一次把先一次的临时文件换走。"""
+        target = PurePosixPath(path)
+        return str(target.parent / f".{target.name}.{uuid.uuid4().hex}.new")
+
     def replace_file(self, container_name: str, path: str, content: str) -> None:
         """临时文件 + 原子 rename：读者要么看到完整旧版，要么看到完整新版。"""
-        target = PurePosixPath(path)
-        temporary = str(target.parent / ("." + target.name + ".new"))
+        temporary = self._replacement_temporary(path)
         archive_path, archive = self._owned_file_archive(temporary, content)
         container = self._require_container(container_name)
         try:
@@ -275,25 +299,51 @@ class ContainerManager:
         self._exec(container_name, ["/bin/sh", "-lc", script, "sh", source, destination])
 
     def read_bytes(self, container_name: str, path: str) -> bytes:
-        script = 'if [ -f "$1" ]; then base64 "$1"; fi'
+        script = 'if [ -f "$1" ]; then base64 -w0 "$1"; printf \'\\n#END\\n\'; fi'
         output = self._exec(container_name, ["/bin/sh", "-lc", script, "sh", path])
         if not output.strip():
             return b""
-        return base64.b64decode(output)
+        # 结束哨兵必须存在：exec attach 流被 docker-py 静默截断时，退出码仍来自
+        # 另一次 exec_inspect，所以短读会伪装成成功。b64decode(validate=False)
+        # 只在残余长度 ≡ 1 (mod 4) 时抛错，约四分之三的截断会静默解出一段残缺
+        # JSON，进而被 store 的隔离策略当成文档损坏、把健康台账清空重建。
+        payload = output.rstrip(b"\n")
+        if not payload.endswith(b"#END"):
+            raise ContainerReadError(
+                container_name, path, payload, reason="missing terminator")
+        body = payload[:-4].strip()
+        try:
+            return base64.b64decode(body, validate=True)
+        except ValueError as exc:
+            raise ContainerReadError(
+                container_name, path, body, reason=f"base64: {exc}") from exc
 
     def _exec(self, container_name: str, command: list[str]) -> bytes:
         container = self._require_container(container_name)
         try:
-            result = container.exec_run(command, stdout=True, stderr=True)
+            result = container.exec_run(command, stdout=True, stderr=True, demux=True)
         except DockerException as exc:
             raise RuntimeError(f"container exec failed container={container_name}: {exc}") from exc
         code = result.exit_code if hasattr(result, "exit_code") else result[0]
         output = result.output if hasattr(result, "output") else result[1]
+        stdout, stderr = self._demuxed(output)
         if code not in (0, None):
-            raise RuntimeError(f"container exec failed container={container_name} code={code}")
-        if isinstance(output, str):
-            return output.encode("utf-8")
-        return output or b""
+            raise RuntimeError(
+                f"container exec failed container={container_name} code={code}"
+                f" stderr={stderr.decode('utf-8', errors='replace')[:500]}")
+        return stdout
+
+    @staticmethod
+    def _demuxed(output) -> tuple[bytes, bytes]:
+        if isinstance(output, tuple):
+            stdout, stderr = output
+        else:
+            stdout, stderr = output, b""
+        if isinstance(stdout, str):
+            stdout = stdout.encode("utf-8")
+        if isinstance(stderr, str):
+            stderr = stderr.encode("utf-8")
+        return stdout or b"", stderr or b""
 
     def _start_existing(self, name: str) -> None:
         LOG.debug("starting container=%s", name)

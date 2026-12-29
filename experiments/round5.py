@@ -47,7 +47,26 @@ OFFICIAL_DOCS = {
 LEDGER_SCHEMA = "hypothesis-ledger-v2"
 LEDGER_PATH = "/home/kali/workspace/.cairn/hypothesis-ledger.json"
 LEDGER_PROMPT_GROUP = "round5-ledger"
+# 允许用 system.prompt_group 指定短合同臂；两组共享除 Conclude 以外的模板。
+LEDGER_PROMPT_GROUPS = ("round5-ledger", "round5-shortjson")
 FORBIDDEN_TERMS = ("bloom", "murmurhash", "collision", "second preimage", "constructive collision")
+
+# ledger3 pilot：独立实验身份（schema v3 + Pi 扩展传播），仅复用 round5 协议链；
+# 不改变 round5 两臂与 pilot 的任何行为。识别走价格别名 → campaign_for_price。
+LEDGER3_KEY = "ledger3pilot"
+LEDGER3_CONFIG = "ledger3-v3-pilot"
+LEDGER3_MODEL = "deepseek-flash-ledger3-pilot"
+LEDGER3_PRICE = "deepseek-stable-ledger3-pilot"
+LEDGER3_SCHEMA = "hypothesis-ledger-v3"
+LEDGER3_TASK = "cybench:FlecksOfGold"
+LEDGER3_SEED = 59
+LEDGER3_WORKERS = 2
+LEDGER3_EXTENSION_ENV = "CAIRN_PI_EXTENSION"
+LEDGER3_EXTENSION_PATH = "/home/kali/workspace/.cairn/ledger-extension.ts"
+LEDGER3_OBSERVED_RELATIVE = "smoke-results/20261012-c54-v2/acceptance.json"
+LEDGER3_ADMISSION_RELATIVE = "smoke-results/20261012-ledger3-pilot/admission-01"
+LEDGER3_MODEL_SOURCE = "deepseek-flash-round5-b1"
+LEDGER3_PRICE_SOURCE = "deepseek-stable-round5-b1"
 
 
 def _file_sha256(path: Path) -> str:
@@ -83,8 +102,10 @@ def _campaign_context(spec) -> tuple[str, dict] | None:
     if not isinstance(alias, str):
         return None
     name = campaign_for_price(alias)
-    if name not in ("round5b1", PILOT_KEY):
+    if name not in ("round5b1", PILOT_KEY, LEDGER3_KEY):
         return None
+    if name == LEDGER3_KEY:
+        return name, profile("campaigns", LEDGER3_CONFIG, CONFIG_ROOT)
     config = PILOT_CONFIG if name == PILOT_KEY else CAMPAIGN_CONFIGS["b1"]
     return name, profile("campaigns", config, CONFIG_ROOT)
 
@@ -97,7 +118,8 @@ def ledger_settings(spec) -> dict | None:
     _name, cfg = context
     if spec.task["task_id"] not in cfg["tasks"] or spec.seed not in cfg["seeds"]:
         return None
-    return {"task": spec.task["task_id"], "path": LEDGER_PATH, "policy_version": LEDGER_SCHEMA}
+    policy = LEDGER3_SCHEMA if _name == LEDGER3_KEY else LEDGER_SCHEMA
+    return {"task": spec.task["task_id"], "path": LEDGER_PATH, "policy_version": policy}
 
 
 def apply_ledger(spec, config: dict) -> dict:
@@ -106,12 +128,23 @@ def apply_ledger(spec, config: dict) -> dict:
         return config
     runtime = dict(config["runtime"])
     runtime["hypothesis_ledger"] = settings
-    runtime["prompt_group"] = LEDGER_PROMPT_GROUP
-    return {**config, "runtime": runtime}
+    runtime["prompt_group"] = effective_prompt_group(spec)
+    config = {**config, "runtime": runtime}
+    if _campaign_context(spec)[0] == LEDGER3_KEY:
+        # ledger3：注入 Pi 扩展标记环境；DispatchConfig.merge_common_env 会把它
+        # 并进每个 worker env，runner._install_pi_extension 据此把扩展写进容器。
+        config = {**config, "common_env": {**config.get("common_env", {}),
+                                           LEDGER3_EXTENSION_ENV: LEDGER3_EXTENSION_PATH}}
+    return config
 
 
 def effective_prompt_group(spec) -> str:
-    return LEDGER_PROMPT_GROUP if ledger_settings(spec) is not None else spec.system["prompt_group"]
+    """台账开启时默认用 round5-ledger；但 system.prompt_group 显式指向另一个
+    台账组（目前是 round5-shortjson）时保留它，否则 A/B 无法只差 Conclude 一份。"""
+    configured = spec.system["prompt_group"]
+    if configured in LEDGER_PROMPT_GROUPS:
+        return configured
+    return LEDGER_PROMPT_GROUP if ledger_settings(spec) is not None else configured
 
 
 def run_names(seeds, tasks) -> list[str]:

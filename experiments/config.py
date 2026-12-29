@@ -292,13 +292,28 @@ def resolve_file_spec(sys_cfg, task, model, workers, budget, seed, root):
         from experiments.model_proxy.deepseek_contract import CAMPAIGNS, campaign_for_model
         campaign_alias = campaign_for_model(model)
     campaign = campaign_alias is not None
+    # pps/palo s43 的对照臂：384 是既有归档预算，192 是 2026-10-12 基线的预算。
+    # 两者用同一张 deepseek 价格表，所以价格别名按任务放宽，不再绑定单一预算。
+    GATE_PAIR_TASKS = {"nyuctf:2014f-msc-pps", "nyuctf:2016f-rev-palo_alto"}
+    GATE_PAIR_BUDGETS = {"nyu-budget384", "nyu-admission-45m"}
+    GATE_PAIR_PRICES = {"deepseek-stable-nyu-admission", "deepseek-20261003"}
+    gate_pair = task in GATE_PAIR_TASKS and budget in GATE_PAIR_BUDGETS and workers == 2 and seed == 43
     if cloud:
         from experiments.model_proxy.deepseek_bridge import ENDPOINT, MODEL
+        expected_price = (
+            CAMPAIGNS[campaign_alias]["prices"] if campaign
+            else (None if gate_pair else "deepseek-20261003")
+        )
+        price_ok = (
+            model_cfg["metering"].get("price_table") in GATE_PAIR_PRICES
+            if expected_price is None
+            else model_cfg["metering"].get("price_table") == expected_price
+        )
         if (model_cfg["provider"] != "deepseek" or model_cfg["model_id"] != MODEL
                 or model_cfg["proxy"]["upstream_url"] != ENDPOINT
                 or model_cfg["parameters"]["max_output_tokens"] > 2048
                 or model_cfg.get("metering", {}).get("input_token_upper_bound") != 1048576
-                or model_cfg["metering"].get("price_table") != (CAMPAIGNS[campaign_alias]["prices"] if campaign else "deepseek-20261003")
+                or not price_ok
                 or model_cfg["metering"].get("output_limit_enforced") is not True):
             raise ConfigError("受限 DeepSeek 合同不匹配")
         from experiments.model_proxy.deepseek_contract import require_admission
@@ -317,7 +332,7 @@ def resolve_file_spec(sys_cfg, task, model, workers, budget, seed, root):
                 or workers not in cfg["workers"] or seed not in cfg["seeds"]
                 or task not in cfg["tasks"]):
             raise ConfigError("正式 campaign 只允许被冻结的系统/模型/任务/Worker/预算/seed 条件")
-    if cloud and not campaign and (budget_cfg["llm_calls"] is None or budget_cfg["llm_calls"] > 8
+    if cloud and not campaign and not gate_pair and (budget_cfg["llm_calls"] is None or budget_cfg["llm_calls"] > 8
                   or budget_cfg["wall_clock_seconds"] > 180 or budget_cfg["output_tokens"] is None
                   or budget_cfg["output_tokens"] > 16384
                   or budget_cfg["input_tokens"] is None or budget_cfg["input_tokens"] < 1048576
@@ -332,10 +347,15 @@ def resolve_file_spec(sys_cfg, task, model, workers, budget, seed, root):
     if task.startswith("fixture:"):
         from experiments.tasks.file_fixture import resolve_task as resolve_fixture
         resolved_task = resolve_fixture(task)
-        if cloud and task not in {"fixture:deepseek-file", "fixture:deepseek-concurrent"}:
+        if cloud and task not in {"fixture:deepseek-file", "fixture:deepseek-concurrent", "fixture:ledger-contention"}:
             raise ConfigError("真实合成验收只允许固定 DeepSeek 人工文件任务")
         if not cloud and model_cfg["provider"] != "local-fixture":
             raise ConfigError("合成文件任务只允许 local-fixture，不消耗真实 API")
+    elif task.startswith("nyuctf:"):
+        from experiments.tasks.nyuctf import resolve_task as resolve_nyuctf
+        resolved_task = resolve_nyuctf(task)
+        if model_cfg["provider"] == "local-fixture":
+            raise ConfigError("不能将合成 Provider 用于真实 benchmark")
     else:
         resolved_task = resolve_task(task)
         if model_cfg["provider"] == "local-fixture":

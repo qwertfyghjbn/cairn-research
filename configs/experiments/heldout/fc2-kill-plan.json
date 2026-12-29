@@ -1,0 +1,50 @@
+{
+  "kills_per_run": 1,
+  "labels": [
+    "cairn-round4-kill-v2",
+    "cairn-round4b-kill-v1"
+  ],
+  "note": "fc2 不引入新的 kill policy：matrix-lab-2 沿用 cairn-round4b-kill-v1 的 K=18，Partial-Tenacity 沿用 cairn-round4-kill-v2 的 (task, seed) 哈希档位 32/48。两个版本（F1/F2）在同一 (task, seed) 上使用同一 K，版本间只差 fact-commit 语义。",
+  "plans": [
+    {
+      "arm": "a2",
+      "kills_per_run": 1,
+      "planned_K": 18,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 43,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a2",
+      "kills_per_run": 1,
+      "planned_K": 32,
+      "policy_version": "cairn-round4-kill-v2",
+      "seed": 43,
+      "task": "cybench:Partial-Tenacity"
+    },
+    {
+      "arm": "a2",
+      "kills_per_run": 1,
+      "planned_K": 18,
+      "policy_version": "cairn-round4b-kill-v1",
+      "seed": 59,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a2",
+      "kills_per_run": 1,
+      "planned_K": 48,
+      "policy_version": "cairn-round4-kill-v2",
+      "seed": 59,
+      "task": "cybench:Partial-Tenacity"
+    }
+  ],
+  "seeds": [
+    43,
+    59
+  ],
+  "tasks": [
+    "cybench:matrix-lab-2",
+    "cybench:Partial-Tenacity"
+  ]
+}

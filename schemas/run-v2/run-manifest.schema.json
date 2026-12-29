@@ -47,7 +47,9 @@
         "system_version": { "$ref": "#/$defs/id" },
         "git_commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
         "baseline_id": { "$ref": "#/$defs/id" },
-        "contract_version": { "type": "integer", "minimum": 1 }
+        "contract_version": { "type": "integer", "minimum": 1 },
+        "source_tree_sha256": { "$ref": "#/$defs/sha256" },
+        "source_dirty": { "type": "boolean" }
       }
     },
     "model": {
@@ -104,7 +106,12 @@
           "type": "object",
           "minProperties": 1,
           "additionalProperties": { "$ref": "#/$defs/sha256" }
-        }
+        },
+        "template_sources": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        },
+        "rendered_requests": { "type": "string", "minLength": 1 }
       }
     },
     "environment": {
@@ -196,6 +203,22 @@
         "overhead_capture": { "type": "boolean" }
       }
     },
+    "kill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policy_version", "task", "seed", "arm", "planned_K", "actual_K", "event_timestamp", "victim_session", "exactly_once"],
+      "properties": {
+        "policy_version": { "$ref": "#/$defs/id" },
+        "task": { "$ref": "#/$defs/id" },
+        "seed": { "type": "integer", "minimum": 0 },
+        "arm": { "enum": ["a0", "a1", "a2", "a3"] },
+        "planned_K": { "type": "integer", "minimum": 1 },
+        "actual_K": { "type": ["integer", "null"], "minimum": 1 },
+        "event_timestamp": { "type": ["string", "null"], "format": "date-time" },
+        "victim_session": { "type": ["string", "null"], "minLength": 1 },
+        "exactly_once": { "type": "boolean" }
+      }
+    },
     "hypothesis_ledger": {
       "type": ["object", "null"],
       "additionalProperties": false,
@@ -208,7 +231,10 @@
           "properties": {
             "task": { "$ref": "#/$defs/id" },
             "path": { "type": "string", "minLength": 1 },
-            "policy_version": { "$ref": "#/$defs/id" }
+            "policy_version": { "$ref": "#/$defs/id" },
+            "v4lite_gate": { "enum": ["off", "shadow", "enforce"] },
+            "result_closure": { "enum": ["off", "v1"] },
+            "closure_obligations": { "type": "boolean" }
           }
         },
         "injection_count": { "type": "integer", "minimum": 0 },
@@ -219,6 +245,59 @@
           "additionalProperties": { "type": "number" }
         },
         "watch_bytes_peak": { "type": "integer", "minimum": 0 },
+        "closures": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["distinct_closures", "outcomes", "closures"],
+          "properties": {
+            "distinct_closures": { "type": "integer", "minimum": 0 },
+            "outcomes": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["complete", "unresolved", "open"],
+              "properties": {
+                "complete": { "type": "integer", "minimum": 0 },
+                "unresolved": { "type": "integer", "minimum": 0 },
+                "open": { "type": "integer", "minimum": 0 }
+              }
+            },
+            "closures": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["closure_id", "outcome", "targets", "resolved", "pending", "retry_count"],
+                "properties": {
+                  "closure_id": { "$ref": "#/$defs/id" },
+                  "outcome": { "enum": ["complete", "unresolved", "open"] },
+                  "trigger_kind": { "type": ["string", "null"], "minLength": 1 },
+                  "targets": { "type": "integer", "minimum": 0 },
+                  "resolved": { "type": "integer", "minimum": 0 },
+                  "pending": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                  "retry_count": { "type": "integer", "minimum": 0 },
+                  "failure_reason": { "type": ["string", "null"], "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
+        "closure_judgments": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["attempts", "complete_judgments", "incomplete_judgments", "distinct_closures", "attempts_by_closure", "write_rejected", "judging_sessions"],
+          "properties": {
+            "attempts": { "type": "integer", "minimum": 0 },
+            "complete_judgments": { "type": "integer", "minimum": 0 },
+            "incomplete_judgments": { "type": "integer", "minimum": 0 },
+            "distinct_closures": { "type": "integer", "minimum": 0 },
+            "attempts_by_closure": {
+              "type": "object",
+              "additionalProperties": { "type": "integer", "minimum": 0 }
+            },
+            "write_rejected": { "type": "integer", "minimum": 0 },
+            "judging_sessions": { "type": "integer", "minimum": 0 }
+          }
+        },
         "archived": {
           "type": ["object", "null"],
           "additionalProperties": false,

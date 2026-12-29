@@ -29,6 +29,9 @@ class FileTaskOnboarding(unittest.TestCase):
         self.assertEqual(digest(resolve_task('cybench:matrix-lab-2')), LEGACY_MATRIX_HASH)
 
     def test_unknown_or_service_task_rejected(self):
+        # 2026-10-12 NYU admission batch1 接入后，nyuctf dev batch1 题被 nyuctf adapter
+        # 接受（见 test_nyuctf_adapter）；此处仍拒绝：broad/sealed 的 nyuctf 题、
+        # 未接入的 cybench 服务题与未知任务。
         for task_id in ("cybench:LockTalk", "cybench:robust-cbc", "nyuctf:2017f-rev-48_bit_yeet_lab", "cybench:nonexistent"):
             with self.subTest(task=task_id), self.assertRaises(ConfigError):
                 resolve_task(task_id)

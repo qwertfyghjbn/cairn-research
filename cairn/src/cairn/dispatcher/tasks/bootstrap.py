@@ -18,6 +18,7 @@ from cairn.dispatcher.runtime.heartbeat import HeartbeatLease
 from cairn.dispatcher.tasks.common import (
     best_effort_release,
     cancel_reason,
+    claim_unfired_kill,
     did_timeout,
     extract_model_output,
     injected_outcome,
@@ -93,6 +94,12 @@ def run_bootstrap_task(
                 best_effort_release(client, project.project.id, intent.id, worker.name)
                 return "unhealthy"
 
+        ledger_snapshot = {
+            "task_id": project.project.id,
+            "worker_id": worker.name,
+            "intent_id": intent.id,
+            "phase": "bootstrap.md",
+        }
         prompt = render_recovery_prompt(
             config,
             "bootstrap.md",
@@ -100,6 +107,7 @@ def run_bootstrap_task(
             project,
             container_manager,
             container_name,
+            ledger_snapshot=ledger_snapshot,
         )
 
         session = driver.prepare_session()
@@ -120,6 +128,8 @@ def run_bootstrap_task(
                 container_manager,
                 container_name,
                 fact_committer(client, project.project.id, worker.name),
+                worker_id=worker.name,
+                prompt_snapshot=ledger_snapshot,
             ),
         )
         execute_ms = int((time.perf_counter() - execute_started) * 1000)
@@ -218,6 +228,15 @@ def run_bootstrap_task(
                 )
                 best_effort_release(client, project.project.id, intent.id, worker.name)
                 return "rejected"
+            if claim_unfired_kill(config):
+                LOG.info(
+                    "injected session failure before complete project=%s intent=%s worker=%s",
+                    project.project.id,
+                    intent.id,
+                    worker.name,
+                )
+                best_effort_release(client, project.project.id, intent.id, worker.name)
+                return "failed:injected_session_failure"
             return _write_bootstrap_complete_result(
                 client,
                 project.project.id,
@@ -329,6 +348,12 @@ def _try_conclude_fallback(
 
     container_name = container_manager.ensure_running(project.project.id)
 
+    ledger_snapshot = {
+        "task_id": project.project.id,
+        "worker_id": worker.name,
+        "intent_id": intent.id,
+        "phase": "bootstrap_conclude.md",
+    }
     prompt = render_recovery_prompt(
         config,
         "bootstrap_conclude.md",
@@ -336,6 +361,7 @@ def _try_conclude_fallback(
         project,
         container_manager,
         container_name,
+        ledger_snapshot=ledger_snapshot,
     )
     conclude_argv = driver.build_conclude(worker, prompt, session)
     LOG.info("starting bootstrap conclude fallback project=%s intent=%s worker=%s", project.project.id, intent.id, worker.name)
@@ -354,6 +380,8 @@ def _try_conclude_fallback(
             container_manager,
             container_name,
             fact_committer(client, project.project.id, worker.name),
+            worker_id=worker.name,
+            prompt_snapshot=ledger_snapshot,
         ),
     )
     conclude_ms = int((time.perf_counter() - conclude_started) * 1000)

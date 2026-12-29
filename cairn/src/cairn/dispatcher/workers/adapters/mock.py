@@ -12,7 +12,7 @@ import json,random,sys,time
 
 try:
     cfg=json.loads(sys.argv[1])
-    prompt=json.loads(sys.argv[2])
+    prompt,_end=json.JSONDecoder().raw_decode(sys.argv[2].lstrip())
     phase=prompt["phase"]
     phase_cfg=cfg[phase]
 except Exception as exc:

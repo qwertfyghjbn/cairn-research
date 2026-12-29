@@ -49,6 +49,27 @@ def provider_usage(raw, content_type, *, complete):
         return None
 
 
+def request_bucket(payload) -> str:
+    """按 prompt 识别 Explore 还是 Conclude/结算调用。"""
+    messages = payload.get("messages") if isinstance(payload, dict) else None
+    texts: list[str] = []
+    for row in messages or []:
+        if not isinstance(row, dict):
+            continue
+        content = row.get("content")
+        if isinstance(content, str):
+            texts.append(content)
+        elif isinstance(content, list):
+            texts.extend(
+                part.get("text", "") for part in content
+                if isinstance(part, dict) and isinstance(part.get("text"), str)
+            )
+    text = "\n".join(texts)
+    if "This is the conclude phase." in text or "Conclude retry" in text:
+        return "settlement"
+    return "explore"
+
+
 class ModelProxy(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
@@ -179,12 +200,24 @@ class ProxyHandler(BaseHTTPRequestHandler):
             return self.reply(503, "audit unavailable")
         try:
             measured_input = proxy.input_counter(raw, maximum) if proxy.input_counter else None
-            call_id = proxy.ledger.admit(worker, output_upper_bound=maximum, input_upper_bound=measured_input)
+            call_id = proxy.ledger.admit(
+                worker,
+                output_upper_bound=maximum,
+                input_upper_bound=measured_input,
+                bucket=request_bucket(payload),
+            )
         except AdmissionDenied as exc:
             permanent = is_permanent_denial(str(exc))
             if proxy.cancel_on_exhaustion and permanent:
                 proxy.cancel_all(str(exc))
-            proxy.audit.emit("request_denied", worker_id=worker, reason=str(exc), permanent=permanent)
+            proxy.audit.emit(
+                "request_denied",
+                worker_id=worker,
+                reason=str(exc),
+                permanent=permanent,
+                limit=exc.limit,
+                observed=exc.observed,
+            )
             return self.reply(
                 429,
                 str(exc),

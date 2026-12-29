@@ -71,7 +71,10 @@ class ObservedProcess:
         self.prompt = command[-1]
         self.worker_type = "pi" if "PI_MODEL" in env else "mock"
         try:
-            self.phase = json.loads(self.prompt)["phase"]
+            # Reason Prompt 后可能附加 Intent Review 文本。阶段仍在前导 JSON 对象里，
+            # 只解析这一段，不能把整段 Prompt 当作单个 JSON 文档。
+            payload, _end = json.JSONDecoder().raw_decode(self.prompt.lstrip())
+            self.phase = payload["phase"]
         except (ValueError, KeyError, TypeError):
             self.phase = "unattributed"
             if self.worker_type == "mock":

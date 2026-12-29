@@ -80,10 +80,16 @@ class LocalProcess:
             self._terminate()
         with suppress(subprocess.TimeoutExpired):
             self._process.wait(timeout=FORCE_KILL_REAP_TIMEOUT_SECONDS)
+        # 正常退出必须等 stdout drain 线程跑完：on_stdout 里的台账提交（同一次
+        # completion 的 ```ledger 块）必须在 communicate 返回前完成，否则本任务
+        # 会在 revision commit 之前就创建下游 intents，令其初始 prompt 读到旧版。
+        # 进程已退出 => 管道必然 EOF => drain 线程有限步内结束，无限期 join 安全。
+        # 只有超时/强杀路径保留有界 join，与容器 ManagedProcess 的语义一致。
+        stdout_join = STREAM_JOIN_TIMEOUT_SECONDS if self._timed_out else None
         if self._stdout_thread is not None:
-            self._stdout_thread.join(timeout=STREAM_JOIN_TIMEOUT_SECONDS)
+            self._stdout_thread.join(timeout=stdout_join)
         if self._stderr_thread is not None:
-            self._stderr_thread.join(timeout=STREAM_JOIN_TIMEOUT_SECONDS)
+            self._stderr_thread.join(timeout=stdout_join)
         returncode = self._process.returncode
         if returncode is None:
             returncode = 137 if self._timed_out else 1

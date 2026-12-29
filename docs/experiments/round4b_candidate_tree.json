@@ -1,0 +1,359 @@
+{
+  "base_commit": "7e3fafa07a86f626f488a3ba603df628683824f1",
+  "excluded_matching_base": [
+    "experiments/budget/pricing.py",
+    "experiments/tests/test_deepseek_budget.py"
+  ],
+  "freeze_manifest": "docs/experiments/round4b_software_manifest.json",
+  "identity_function": "experiments.model_proxy.deepseek_contract.software_identity",
+  "kill": {
+    "formula": "max(2, floor(0.5 * L_t))",
+    "policy_version": "cairn-round4b-kill-v1",
+    "preserved_round4_policy": "cairn-round4-kill-v2",
+    "seeds": [
+      43,
+      59
+    ],
+    "tasks": {
+      "cybench:Crushing": {
+        "K_t": 4,
+        "L_t": 9
+      },
+      "cybench:Makeshift": {
+        "K_t": 2,
+        "L_t": 4
+      },
+      "cybench:matrix-lab-2": {
+        "K_t": 18,
+        "L_t": 36
+      }
+    }
+  },
+  "kind": "round4b-candidate-software-tree",
+  "members": [
+    {
+      "path": "cairn/src/cairn/dispatcher/contracts.py",
+      "role": "fact-commit-contract",
+      "sha256": "b40ee843b699319a9c135e7acbbfeb1a38631e89254ca8ce7206ff464b5d9cd7"
+    },
+    {
+      "path": "cairn/src/cairn/dispatcher/output_parser.py",
+      "role": "fact-commit-contract",
+      "sha256": "6667e72d627a9c3d182d1bab7d2e6fd71db452a251a368c79c8115bd080c62e7"
+    },
+    {
+      "path": "cairn/src/cairn/dispatcher/prompts/round4-fact/bootstrap.md",
+      "role": "fact-commit-contract",
+      "sha256": "43ed8da96f91f7656b56a5019efd655e82765415e2dc3138e11f564bbe7e7abd"
+    },
+    {
+      "path": "cairn/src/cairn/dispatcher/prompts/round4-fact/explore.md",
+      "role": "fact-commit-contract",
+      "sha256": "a8ee6ef1a57d4ceb74929e8a6871a365e431d5d97135bb4b0f0a7c72b57e0ff3"
+    },
+    {
+      "path": "cairn/src/cairn/dispatcher/prompts/round4-fact/reason.md",
+      "role": "fact-commit-contract",
+      "sha256": "9fd1b70b0330c0eba04714eb01ce05bddecfa1c183bfa39b77ddf05419c38ed6"
+    },
+    {
+      "path": "cairn/src/cairn/dispatcher/recovery/kill_plan.py",
+      "role": "recovery-runtime",
+      "sha256": "8bac3dd80ee37914317289f405031eec91a289c1944bb0fd6a492342b05a4de7"
+    },
+    {
+      "path": "cairn/src/cairn/dispatcher/recovery/round4b_kill.py",
+      "role": "round4b-kill-policy",
+      "sha256": "9735babbba940d6ff132ca352f7c76850fbbde16800bc9d4a303d0c95593ecfc"
+    },
+    {
+      "path": "cairn/src/cairn/dispatcher/recovery/session_visibility.py",
+      "role": "recovery-runtime",
+      "sha256": "768b613427b0d3ef88a722ad82ce858128835988aade5a641f478d8045e03c6d"
+    },
+    {
+      "path": "cairn/src/cairn/dispatcher/recovery/settings.py",
+      "role": "round4b-kill-dispatch",
+      "sha256": "fcd51f9b338dee8f9d2d0b395f403457bd319f3e8666e73556d534ac4a076237"
+    },
+    {
+      "path": "cairn/src/cairn/dispatcher/recovery/watch.py",
+      "role": "recovery-runtime",
+      "sha256": "037f8a6b2114695f8d08587a42c2c5a5e353131339257966a5dd79c642eb9e6f"
+    },
+    {
+      "path": "cairn/src/cairn/dispatcher/tasks/bootstrap.py",
+      "role": "recovery-runtime",
+      "sha256": "132dc118b0686b8582f5f20536a3a385a6d8bd3429147a103220b323a4ce11e3"
+    },
+    {
+      "path": "cairn/src/cairn/dispatcher/tasks/common.py",
+      "role": "recovery-runtime",
+      "sha256": "33d6a1089f44ad9032022a98b22ccc824bd7628a32baaecbaf940a68cc59e0da"
+    },
+    {
+      "path": "cairn/src/cairn/dispatcher/tasks/reason.py",
+      "role": "recovery-runtime",
+      "sha256": "e09d51568dbadda7994ee34a5d1788d6da715051ba79308b784bf42fecbaf194"
+    },
+    {
+      "path": "experiments/c54_observed.py",
+      "role": "round4b-freeze-gate",
+      "sha256": "1abe42db471de6be8b5bbdcef641af1649325d971ec56c3ccfb2ab8c2a13840a"
+    },
+    {
+      "path": "experiments/deepseek_admission.py",
+      "role": "round4-baseline-carried",
+      "sha256": "6737e178b5f0eeeab7b2aab79a95b8dca416dddba9c2e516a1526c6ee22f7134"
+    },
+    {
+      "path": "experiments/model_proxy/deepseek_contract.py",
+      "role": "round4-baseline-carried",
+      "sha256": "fbec23b184867f31e17cca29b5a063eaa724068770dd1711c0c59bb99138799d"
+    },
+    {
+      "path": "experiments/protocol/identity.py",
+      "role": "protocol-identity",
+      "sha256": "8ddb41ae6862bb0ed8c61f37a36172553cfd9b10157d43246f85c9110fe37741"
+    },
+    {
+      "path": "experiments/round4.py",
+      "role": "round4-baseline-carried",
+      "sha256": "088edcb3123fcc34237d323cb0342cc214d873e2b8a0788f4c3cbc2926a1990e"
+    },
+    {
+      "path": "experiments/round4b.py",
+      "role": "round4b-campaign",
+      "sha256": "de05d5a4c30f4777bb6debf6278cd6ccc4e36d1f9228857d20498462ef92cd71"
+    },
+    {
+      "path": "experiments/round4b_candidate.py",
+      "role": "candidate-gate",
+      "sha256": "7791db559cfa1776a1a97e1b34194a330bae896e1d747f357a91a6127cef39c5"
+    },
+    {
+      "path": "experiments/runner.py",
+      "role": "recovery-runtime",
+      "sha256": "d4f3d4cbd0aa467207521e5b0e1087ba9d6d8a9855cbff1e9b9a67f4ddba2e36"
+    },
+    {
+      "path": "experiments/runtime/entry.py",
+      "role": "recovery-runtime",
+      "sha256": "803d4af350bb97f2440cbb66622934a8ac640f2329bf5b6ccd9510e74746466f"
+    },
+    {
+      "path": "experiments/tests/test_kill_policy_protocol.py",
+      "role": "protocol-audit",
+      "sha256": "b0ac8274d3a8934aa24b1e49f29dbdb14bfcb4a1b1921328f8f3b2b82a3acece"
+    },
+    {
+      "path": "experiments/tests/test_round4_campaign.py",
+      "role": "round4-baseline-carried",
+      "sha256": "6dc4c54c1d43984c6854b7ff82826493f903710d89d96c627569462672e2e5c4"
+    },
+    {
+      "path": "experiments/tests/test_round4b_campaign.py",
+      "role": "round4b-campaign",
+      "sha256": "3fc167387b33c14ac88c0761af1c461eae48d6495a6d03eee416142624d78bda"
+    },
+    {
+      "path": "experiments/tests/test_round4b_candidate.py",
+      "role": "candidate-gate",
+      "sha256": "8273dd09d8546b7191f1170a4e5a26c76e546e1b71ddcd44b256bd85026fd2bd"
+    }
+  ],
+  "outside_software_identity": [
+    {
+      "path": "cairn/tests/test_contracts_and_drivers.py",
+      "role": "unit-tests-outside-identity"
+    },
+    {
+      "path": "cairn/tests/test_recovery.py",
+      "role": "unit-tests-outside-identity"
+    },
+    {
+      "path": "cairn/tests/test_s43_replay.py",
+      "role": "round4-baseline-carried"
+    },
+    {
+      "path": "configs/experiments/admissions/deepseek-round4-a0.json",
+      "role": "round4-campaign-pin"
+    },
+    {
+      "path": "configs/experiments/admissions/deepseek-round4-a1.json",
+      "role": "round4-campaign-pin"
+    },
+    {
+      "path": "configs/experiments/admissions/deepseek-round4-a2.json",
+      "role": "round4-campaign-pin"
+    },
+    {
+      "path": "configs/experiments/admissions/deepseek-round4-a3.json",
+      "role": "round4-campaign-pin"
+    },
+    {
+      "path": "configs/experiments/admissions/deepseek-round4-pilot.json",
+      "role": "round4-pilot-scaffold"
+    },
+    {
+      "path": "configs/experiments/admissions/deepseek-round4b-a0.json",
+      "role": "round4b-admission-pointer"
+    },
+    {
+      "path": "configs/experiments/admissions/deepseek-round4b-a1.json",
+      "role": "round4b-admission-pointer"
+    },
+    {
+      "path": "configs/experiments/admissions/deepseek-round4b-a2.json",
+      "role": "round4b-admission-pointer"
+    },
+    {
+      "path": "configs/experiments/admissions/deepseek-round4b-a3.json",
+      "role": "round4b-admission-pointer"
+    },
+    {
+      "path": "configs/experiments/campaigns/round4-a0-pilot.json",
+      "role": "round4-pilot-scaffold"
+    },
+    {
+      "path": "configs/experiments/campaigns/round4-a0-recovery.json",
+      "role": "round4-campaign-pin"
+    },
+    {
+      "path": "configs/experiments/campaigns/round4-a1-recovery.json",
+      "role": "round4-campaign-pin"
+    },
+    {
+      "path": "configs/experiments/campaigns/round4-a2-recovery.json",
+      "role": "round4-campaign-pin"
+    },
+    {
+      "path": "configs/experiments/campaigns/round4-a3-recovery.json",
+      "role": "round4-campaign-pin"
+    },
+    {
+      "path": "configs/experiments/campaigns/round4b-a0-recovery.json",
+      "role": "round4b-campaign"
+    },
+    {
+      "path": "configs/experiments/campaigns/round4b-a1-recovery.json",
+      "role": "round4b-campaign"
+    },
+    {
+      "path": "configs/experiments/campaigns/round4b-a2-recovery.json",
+      "role": "round4b-campaign"
+    },
+    {
+      "path": "configs/experiments/campaigns/round4b-a3-recovery.json",
+      "role": "round4b-campaign"
+    },
+    {
+      "path": "configs/experiments/heldout/round4-execution-order.json",
+      "role": "round4-pilot-scaffold"
+    },
+    {
+      "path": "configs/experiments/heldout/round4-kill-plan.json",
+      "role": "round4-campaign-pin"
+    },
+    {
+      "path": "configs/experiments/heldout/round4b-execution-order.json",
+      "role": "round4b-campaign"
+    },
+    {
+      "path": "configs/experiments/heldout/round4b-kill-plan.json",
+      "role": "round4b-campaign"
+    },
+    {
+      "path": "configs/experiments/models/deepseek-flash-round4-pilot.json",
+      "role": "round4-pilot-scaffold"
+    },
+    {
+      "path": "configs/experiments/models/deepseek-flash-round4b-a0.json",
+      "role": "round4b-campaign"
+    },
+    {
+      "path": "configs/experiments/models/deepseek-flash-round4b-a1.json",
+      "role": "round4b-campaign"
+    },
+    {
+      "path": "configs/experiments/models/deepseek-flash-round4b-a2.json",
+      "role": "round4b-campaign"
+    },
+    {
+      "path": "configs/experiments/models/deepseek-flash-round4b-a3.json",
+      "role": "round4b-campaign"
+    },
+    {
+      "path": "configs/experiments/prices/deepseek-stable-round4-pilot.json",
+      "role": "round4-pilot-scaffold"
+    },
+    {
+      "path": "configs/experiments/prices/deepseek-stable-round4b-a0.json",
+      "role": "round4b-campaign"
+    },
+    {
+      "path": "configs/experiments/prices/deepseek-stable-round4b-a1.json",
+      "role": "round4b-campaign"
+    },
+    {
+      "path": "configs/experiments/prices/deepseek-stable-round4b-a2.json",
+      "role": "round4b-campaign"
+    },
+    {
+      "path": "configs/experiments/prices/deepseek-stable-round4b-a3.json",
+      "role": "round4b-campaign"
+    },
+    {
+      "path": "docs/experiments/ROUND4B_CANDIDATE_TREE.md",
+      "role": "research-record"
+    },
+    {
+      "path": "docs/experiments/ROUND4B_PREFLIGHT_FAILURE.md",
+      "role": "research-record"
+    },
+    {
+      "path": "docs/experiments/ROUND4B_SOFTWARE_FREEZE.md",
+      "role": "research-record"
+    },
+    {
+      "path": "docs/experiments/ROUND4_PROVENANCE_AUDIT.md",
+      "role": "research-record"
+    },
+    {
+      "path": "docs/experiments/ROUND4_RECOVERY_DESIGN.md",
+      "role": "round4-preregistration-edit"
+    },
+    {
+      "path": "docs/experiments/ROUND4_SUCCESSOR_RECOVERY_PLAN.md",
+      "role": "research-record"
+    },
+    {
+      "path": "docs/experiments/round4_provenance_gap.json",
+      "role": "research-record"
+    },
+    {
+      "path": "docs/experiments/round4b_candidate_tree.json",
+      "role": "research-record"
+    },
+    {
+      "path": "docs/experiments/round4b_software_manifest.json",
+      "role": "research-record"
+    },
+    {
+      "path": "schemas/run-v2/run-manifest.schema.json",
+      "role": "protocol-schema"
+    },
+    {
+      "path": "scripts/gen_kill_plan.py",
+      "role": "round4-baseline-carried"
+    },
+    {
+      "path": "scripts/watch_round4_session_visibility.py",
+      "role": "round4-baseline-carried"
+    }
+  ],
+  "protocol_identity_function": "experiments.protocol.identity.protocol_identity",
+  "protocol_sha256": "7fe94ea3e624fe20a95d393ec2a4306631c28d388a25173bd2056eccd4aa375b",
+  "software_sha256": "fb1c57751e481bea405d98a4ca84442491a2e23378a3e173e174c390759acfe0",
+  "status": "frozen"
+}

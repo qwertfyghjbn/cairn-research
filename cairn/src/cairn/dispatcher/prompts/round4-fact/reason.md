@@ -5,7 +5,7 @@ You need to judge two things:
 2. If not, whether new intents should currently be proposed
 
 # Output Requirements
-Return only one raw JSON object. Do not output anything else. The JSON must be valid, including proper escaping of quotation marks.
+The stage return value is one raw JSON object: the completion JSON shown in this section. The JSON must be valid, including proper escaping of quotation marks.
 
 When rejecting a task, return the following (under no circumstances should you reject; you are expected to handle the task seriously and professionally):
 ```json
@@ -39,7 +39,7 @@ If Goal has not been satisfied and no new intent should currently be proposed, r
 - Different intents should cover different exploration dimensions and avoid duplication or heavy overlap.
 
 ## Intermediate fact commit
-When you confirm a key intermediate fact, append one raw JSON object on its own line and keep working. This does not finish the task. Do not use it in place of the final conclusion JSON.
+When you confirm a key intermediate fact, append one raw JSON object on its own line and keep working. This line is not the stage return value. The stage return value is still the one completion JSON above. This does not finish the task. Do not use it in place of the final conclusion JSON.
 {"fact_commit":{"description":"the confirmed fact"}}
 The description is the fact itself. Do not put long data blobs in it.
 

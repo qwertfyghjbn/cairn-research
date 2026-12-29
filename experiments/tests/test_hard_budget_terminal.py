@@ -223,6 +223,54 @@ class PollDetectsPermanentDenial(unittest.TestCase):
         self.assertIsNotNone(run._permanent_denial)
         self.assertEqual(result["budget_type"], "input_tokens")
         self.assertEqual(result["source"], "audit_request_denied")
+        self.assertNotIn("limit", result)
+        self.assertNotIn("observed", result)
+
+    def test_permanent_denial_carries_audit_limit_and_observed(self):
+        run = self._make_run(_frozen_state())
+        rows = [{
+            "kind": "request_denied",
+            "worker_id": "pi-002",
+            "reason": "llm_calls",
+            "permanent": True,
+            "limit": 384,
+            "observed": 384,
+        }]
+        raw = (json.dumps(rows[0]) + "\n").encode()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(
+                mock.patch.object(file_run_module, "read_live_state", lambda _gw: _frozen_state())
+            )
+            stack.enter_context(
+                mock.patch.object(file_run_module, "read_file", lambda _gw, _p, **_k: raw)
+            )
+            result = run.poll()
+        self.assertEqual(result["budget_type"], "llm_calls")
+        self.assertEqual(result["limit"], 384)
+        self.assertEqual(result["observed"], 384)
+        self.assertNotIn("terminal", result)
+
+    def test_provider_failure_denial_is_not_budget_exhaustion(self):
+        run = self._make_run(_frozen_state())
+        rows = [{
+            "kind": "request_denied",
+            "worker_id": "pi-002",
+            "reason": "provider_failure",
+            "permanent": True,
+        }]
+        raw = (json.dumps(rows[0]) + "\n").encode()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(
+                mock.patch.object(file_run_module, "read_live_state", lambda _gw: _frozen_state())
+            )
+            stack.enter_context(
+                mock.patch.object(file_run_module, "read_file", lambda _gw, _p, **_k: raw)
+            )
+            result = run.poll()
+        self.assertEqual(result["terminal"], "provider_stopped")
+        self.assertEqual(result["budget_type"], "provider_failure")
+        self.assertNotIn("limit", result)
+        self.assertNotIn("observed", result)
 
     def test_temporary_denial_rows_do_not_terminate(self):
         run = self._make_run(_frozen_state())

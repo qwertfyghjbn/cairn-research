@@ -55,6 +55,11 @@ class OwnedContainerManager(ContainerManager):
         if self.descriptor["network"] == "none":
             from experiments.runtime.offline_sandbox import verify_container
             verify_container(container, volume_name=self.descriptor["socket_volume"], worker=True)
+        elif self.descriptor.get("socket_volume") and self.descriptor.get("service_network"):
+            # NYU 服务模式：模型 socket volume 不变，worker 网络换成 per-run 服务网络。
+            from experiments.runtime.service_sandbox import verify_service_container
+            verify_service_container(container, volume_name=self.descriptor["socket_volume"],
+                                     worker=True, network_name=self.descriptor["service_network"])
         return name
 
     def managed_container_names(self):

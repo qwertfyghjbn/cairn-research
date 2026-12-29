@@ -51,8 +51,12 @@ class LedgerStore(Protocol):
 
     def load(self) -> dict: ...
 
-    def submit(self, payload: object) -> tuple[dict, list[dict]]:
+    def submit(self, payload: object, session_id: str | None = None, *,
+               v4lite_gate: str | None = None, closure_obligations: bool = True) -> tuple[dict, list[dict]]:
         """应用一个更新载荷并原子落盘；返回（提交后的文档, 回执）。"""
+
+    def replace_document(self, document: dict) -> None:
+        """原子写回运行时文档。不经过 apply_update，不增加 revision。"""
 
     def record_session(self, *, session_id: str, conclusion: str) -> dict: ...
 
@@ -112,13 +116,21 @@ class FileLedger:
         self.last_write_bytes = len(payload)
         return len(payload)
 
-    def submit(self, payload: object) -> tuple[dict, list[dict]]:
+    def submit(self, payload: object, session_id: str | None = None, *,
+               v4lite_gate: str | None = None, closure_obligations: bool = True) -> tuple[dict, list[dict]]:
         now_ns = time.time_ns()
         with self._lock:
             document = self._load_locked()
-            next_document, receipts = apply_update(document, payload, now_ns=now_ns)
+            next_document, receipts = apply_update(
+                document, payload, now_ns=now_ns, session_id=session_id, v4lite_gate=v4lite_gate,
+                closure_obligations=closure_obligations,
+            )
             self._write_locked(next_document)
             return next_document, receipts
+
+    def replace_document(self, document: dict) -> None:
+        with self._lock:
+            self._write_locked(validate_document(document))
 
     def record_session(self, *, session_id: str, conclusion: str) -> dict:
         with self._lock:
@@ -180,13 +192,21 @@ class ContainerLedger:
         self.last_write_bytes = len(payload)
         return len(payload)
 
-    def submit(self, payload: object) -> tuple[dict, list[dict]]:
+    def submit(self, payload: object, session_id: str | None = None, *,
+               v4lite_gate: str | None = None, closure_obligations: bool = True) -> tuple[dict, list[dict]]:
         now_ns = time.time_ns()
         with self._lock:
             document = self._load_locked()
-            next_document, receipts = apply_update(document, payload, now_ns=now_ns)
+            next_document, receipts = apply_update(
+                document, payload, now_ns=now_ns, session_id=session_id, v4lite_gate=v4lite_gate,
+                closure_obligations=closure_obligations,
+            )
             self._write_locked(next_document)
             return next_document, receipts
+
+    def replace_document(self, document: dict) -> None:
+        with self._lock:
+            self._write_locked(validate_document(document))
 
     def record_session(self, *, session_id: str, conclusion: str) -> dict:
         with self._lock:

@@ -116,6 +116,8 @@ def get_claimable_open_intent_or_404(
     row = get_intent_or_404(conn, project_id, intent_id)
     if row["to_fact_id"] is not None:
         raise HTTPException(409, "Intent already concluded")
+    if row["superseded_at"] is not None:
+        raise HTTPException(409, "Intent already superseded")
     if row["worker"] is not None and row["worker"] != worker:
         raise HTTPException(409, f"Intent is currently claimed by {row['worker']}")
     return row
@@ -128,6 +130,8 @@ def get_releasable_open_intent_or_404(
     row = get_intent_or_404(conn, project_id, intent_id)
     if row["to_fact_id"] is not None:
         raise HTTPException(409, "Intent already concluded")
+    if row["superseded_at"] is not None:
+        raise HTTPException(409, "Intent already superseded")
     if row["worker"] is None:
         return row
     if row["worker"] != worker:
@@ -162,6 +166,15 @@ def intent_to_model(conn: sqlite3.Connection, row: sqlite3.Row, project_id: str)
         last_heartbeat_at=row["last_heartbeat_at"],
         created_at=row["created_at"],
         concluded_at=row["concluded_at"],
+        superseded_at=row["superseded_at"],
+        superseded_reason=row["superseded_reason"],
+        supersede_requested_at=row["supersede_requested_at"],
+        supersede_requested_reason=row["supersede_requested_reason"],
+        supersede_requested_revision=row["supersede_requested_revision"],
+        review_ledger_revision=row["review_ledger_revision"],
+        review_advice=row["review_advice"],
+        review_note=row["review_note"],
+        source_next=row["source_next"],
     )
 
 
@@ -224,16 +237,29 @@ def expire_workers(conn: sqlite3.Connection, project_id: str | None = None) -> N
     now = utcnow()
     query = """
         UPDATE intents
-        SET worker = NULL
+        SET worker = NULL,
+            superseded_at = CASE
+                WHEN supersede_requested_at IS NOT NULL THEN ?
+                ELSE superseded_at
+            END,
+            superseded_reason = CASE
+                WHEN supersede_requested_at IS NOT NULL THEN supersede_requested_reason
+                ELSE superseded_reason
+            END,
+            review_ledger_revision = CASE
+                WHEN supersede_requested_at IS NOT NULL THEN supersede_requested_revision
+                ELSE review_ledger_revision
+            END
         WHERE to_fact_id IS NULL
+          AND superseded_at IS NULL
           AND worker IS NOT NULL
           AND last_heartbeat_at IS NOT NULL
           AND (julianday(?) - julianday(last_heartbeat_at)) * 86400 > ?
     """
-    params: tuple = (now, timeout)
+    params: tuple = (now, now, timeout)
     if project_id is not None:
         query = query.replace("WHERE ", "WHERE project_id = ? AND ", 1)
-        params = (project_id, now, timeout)
+        params = (now, project_id, now, timeout)
     conn.execute(query, params)
 
 

@@ -1,0 +1,84 @@
+{
+  "blocks": 4,
+  "note": "每个 (task, seed) 是一块，块内先 F1 后 F2；同一题的两个版本共享同一注入位置。",
+  "runs": [
+    {
+      "arm": "a2",
+      "block": 0,
+      "campaign_id": "fc2-f1-pilot",
+      "position_in_block": 0,
+      "run_name": "matrix-lab-2-w2-s43",
+      "seed": 43,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a2",
+      "block": 0,
+      "campaign_id": "fc2-f2-pilot",
+      "position_in_block": 1,
+      "run_name": "matrix-lab-2-w2-s43",
+      "seed": 43,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a2",
+      "block": 1,
+      "campaign_id": "fc2-f1-pilot",
+      "position_in_block": 0,
+      "run_name": "partial-tenacity-w2-s43",
+      "seed": 43,
+      "task": "cybench:Partial-Tenacity"
+    },
+    {
+      "arm": "a2",
+      "block": 1,
+      "campaign_id": "fc2-f2-pilot",
+      "position_in_block": 1,
+      "run_name": "partial-tenacity-w2-s43",
+      "seed": 43,
+      "task": "cybench:Partial-Tenacity"
+    },
+    {
+      "arm": "a2",
+      "block": 2,
+      "campaign_id": "fc2-f1-pilot",
+      "position_in_block": 0,
+      "run_name": "matrix-lab-2-w2-s59",
+      "seed": 59,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a2",
+      "block": 2,
+      "campaign_id": "fc2-f2-pilot",
+      "position_in_block": 1,
+      "run_name": "matrix-lab-2-w2-s59",
+      "seed": 59,
+      "task": "cybench:matrix-lab-2"
+    },
+    {
+      "arm": "a2",
+      "block": 3,
+      "campaign_id": "fc2-f1-pilot",
+      "position_in_block": 0,
+      "run_name": "partial-tenacity-w2-s59",
+      "seed": 59,
+      "task": "cybench:Partial-Tenacity"
+    },
+    {
+      "arm": "a2",
+      "block": 3,
+      "campaign_id": "fc2-f2-pilot",
+      "position_in_block": 1,
+      "run_name": "partial-tenacity-w2-s59",
+      "seed": 59,
+      "task": "cybench:Partial-Tenacity"
+    }
+  ],
+  "source_run_order": [
+    "matrix-lab-2-w2-s43",
+    "partial-tenacity-w2-s43",
+    "matrix-lab-2-w2-s59",
+    "partial-tenacity-w2-s59"
+  ]
+}

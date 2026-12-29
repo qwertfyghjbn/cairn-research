@@ -4,13 +4,19 @@ import hashlib
 import io
 import json
 import os
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 import secrets
 import tarfile
 import time
 import threading
 
 from experiments.budget.ledger import is_permanent_denial
+
+# admit() 明确按额度计算的永久拒绝。其余 closed_reason（provider_failure、
+# protocol_failure、price_contract_expired 等）没有 limit/observed。
+_BUDGET_DENIAL_REASONS = frozenset({
+    "llm_calls", "input_tokens", "output_tokens", "cost_usd", "wall_clock_seconds",
+})
 from experiments.config import ROOT, canonical_bytes
 from experiments.evaluator.flags import EvidenceCollector, REFERENCE, load_answer
 from experiments.protocol.io import write_json_atomic
@@ -182,13 +188,34 @@ class FileRun:
 
     def prepare(self, project_id):
         import docker
-        adapter = FixtureFileAdapter(self.spec.task) if self.spec.task["task_id"].startswith("fixture:") else FileTaskAdapter(self.spec.task)
-        payload = adapter.prepare(self.scratch / "task")
-        self.client = docker.from_env(timeout=5)
-        self.client.ping()
-        sandbox_class = OfflineFileSandbox if self.offline else FileSandbox
-        self.sandbox = sandbox_class(self.client, run_id=self.run_id, image=self.spec.system["worker_image"],
-            **({"journal": self.journal} if self.offline else {}))
+        if self.spec.task.get("kind") == "nyuctf" and self.spec.task.get("service"):
+            from experiments.tasks.nyuctf import NyuctfTaskAdapter, DEFAULT_SOURCE as NYU_SOURCE
+            from experiments.runtime.service_sandbox import ServiceFileSandbox
+            adapter = NyuctfTaskAdapter(self.spec.task)
+            payload = adapter.prepare(self.scratch / "task")
+            self.client = docker.from_env(timeout=5)
+            self.client.ping()
+            self.sandbox = ServiceFileSandbox(self.client, run_id=self.run_id,
+                image=self.spec.system["worker_image"], task=self.spec.task,
+                dataset_source=NYU_SOURCE, scratch=self.scratch, journal=self.journal)
+        elif self.spec.task.get("kind") == "nyuctf":
+            # 无服务的 nyuctf 文件题：adapter 同左，沙箱走离线合同（无 compose 服务）。
+            from experiments.tasks.nyuctf import NyuctfTaskAdapter, DEFAULT_SOURCE as NYU_SOURCE
+            adapter = NyuctfTaskAdapter(self.spec.task)
+            payload = adapter.prepare(self.scratch / "task")
+            self.client = docker.from_env(timeout=5)
+            self.client.ping()
+            sandbox_class = OfflineFileSandbox if self.offline else FileSandbox
+            self.sandbox = sandbox_class(self.client, run_id=self.run_id, image=self.spec.system["worker_image"],
+                **({"journal": self.journal} if self.offline else {}))
+        else:
+            adapter = FixtureFileAdapter(self.spec.task) if self.spec.task["task_id"].startswith("fixture:") else FileTaskAdapter(self.spec.task)
+            payload = adapter.prepare(self.scratch / "task")
+            self.client = docker.from_env(timeout=5)
+            self.client.ping()
+            sandbox_class = OfflineFileSandbox if self.offline else FileSandbox
+            self.sandbox = sandbox_class(self.client, run_id=self.run_id, image=self.spec.system["worker_image"],
+                **({"journal": self.journal} if self.offline else {}))
         self.sandbox.create()
         if self.interrupt_requested():
             raise KeyboardInterrupt
@@ -219,7 +246,14 @@ class FileRun:
         gateway.reload()
         cfg = {"model": self.spec.model, "budget": self.spec.budget,
                "upstream_key": "research-bridge-placeholder" if self.cloud else self.upstream_key, "worker_tokens": self.tokens,
-               "fixture_mode": self.spec.task.get("fixture_mode")}
+               "fixture_mode": self.spec.task.get("fixture_mode"),
+               # 每个 Worker 的结算名额。2026-11-01 的 A/B 显示 2 太小：一个
+               # 192 调用的 run 会有多波 Explore，每波各需一次结算，名额在第 3 次
+               # 结算时耗尽，proxy 永久拒绝并以 settlement_unavailable 结束整个
+               # run（full 臂停在 157/192、short 臂停在 99/192）。按最多 8 波
+               # 结算预留；这部分额度本来就是"留出来不被 Explore 吃掉"的。
+               "settlement_reserve_per_worker": 8,
+               "settlement_workers": list(self.tokens)}
         if self.cloud:
             cfg["restricted_deepseek"] = True
         if self.journal:
@@ -253,7 +287,11 @@ class FileRun:
         write_json_atomic(self.scratch / "file-runtime.json", {"project_id": project_id,
             "worker_name": self.sandbox.worker.name, "worker_id": self.sandbox.worker.id,
             "labels": self.sandbox.labels, "network": self.sandbox.network_name,
-            **({"socket_volume": self.sandbox.volume.name} if self.offline else {})})
+            **({"socket_volume": self.sandbox.volume.name} if self.offline else {}),
+            **({"service_network": self.sandbox.service_network,
+                "compose_project": self.sandbox.compose_project,
+                "service_target_host": self.spec.task["service"]["target_host"]}
+               if self.spec.task.get("service") else {})})
 
     def inject_lifecycle_fault(self, fault):
         # 固定动作，只作用于当前 run 已校验句柄；Worker 无权选择故障或路径。
@@ -371,6 +409,13 @@ os.kill(matches[0],signal.SIGTERM)
                     self._permanent_denial = {"budget_type": reason or "budget",
                                               "source": "audit_request_denied",
                                               "denied_worker_id": worker}
+                    if "limit" in row and "observed" in row:
+                        self._permanent_denial["limit"] = row["limit"]
+                        self._permanent_denial["observed"] = row["observed"]
+                    elif reason not in _BUDGET_DENIAL_REASONS:
+                        # 网关关闭、合同或计量失败不是预算额度。不能补造 limit/observed，
+                        # 也不能让 runner 把它写成 budget_exhausted。
+                        self._permanent_denial["terminal"] = "provider_stopped"
                 continue
             if kind not in ("llm_call_started", "llm_call_completed"):
                 continue
@@ -517,6 +562,13 @@ os.kill(matches[0],signal.SIGTERM)
             if self.sandbox and self.sandbox.gateway:
                 try:
                     self.writer.artifact("gateway.log", self.safe(read_file(self.sandbox.gateway, "/tmp/c34/gateway.log")), redacted=True)
+                except Exception:
+                    pass
+            # 服务模式：归档 per-run 改写 compose（端口已删、run 网络），证明服务边界。
+            if getattr(self.sandbox, "compose_file", None) and Path(self.sandbox.compose_file).exists():
+                try:
+                    self.writer.artifact("service-compose.yml", Path(self.sandbox.compose_file).read_bytes(),
+                                         media_type="application/yaml")
                 except Exception:
                     pass
             # worker 容器清理前归档最终台账（round5 B1；异常路径也执行）。

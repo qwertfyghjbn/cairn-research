@@ -11,9 +11,12 @@ from cairn.dispatcher.protocol.client import CairnClient
 from cairn.dispatcher.runtime.cancellation import TaskCancellation
 from cairn.dispatcher.runtime.containers import ContainerManager
 from cairn.dispatcher.runtime.heartbeat import HeartbeatLease
+from cairn.dispatcher.scheduler.ledger_shadow import read_configured_ledger
+from cairn.dispatcher.tasks.intent_review import handle_review_output, review_prompt_addon
 from cairn.dispatcher.tasks.common import (
     best_effort_release_reason,
     cancel_reason,
+    claim_unfired_kill,
     did_timeout,
     extract_model_output,
     injected_outcome,
@@ -24,9 +27,14 @@ from cairn.dispatcher.tasks.common import (
 )
 from cairn.dispatcher.workers.failures import ModelOutputError
 from cairn.dispatcher.workers.registry import get_driver
-from cairn.server.models import ProjectDetail
+from cairn.server.models import ProjectDetail, intent_is_open
 
 LOG = logging.getLogger(__name__)
+
+
+def _settle_reason_watch(watch, contract_valid: bool) -> None:
+    if watch is not None and hasattr(watch, "settle_reason_writes"):
+        watch.settle_reason_writes(contract_valid=contract_valid)
 
 
 def run_reason_task(
@@ -37,6 +45,7 @@ def run_reason_task(
     export_yaml: str,
     worker: WorkerConfig,
     cancellation: TaskCancellation,
+    review_report: dict | None = None,
 ) -> str:
     driver = get_driver(worker.type, config.runtime.execution)
     task_started = time.perf_counter()
@@ -85,9 +94,10 @@ def run_reason_task(
                 "from": intent.from_,
                 "description": intent.description,
                 "worker": intent.worker,
+                "source_next": intent.source_next,
             }
             for intent in project.intents
-            if intent.to is None
+            if intent_is_open(intent)
         ]
         allowed_fact_ids = [fact.id for fact in project.facts if fact.id != "goal"]
         LOG.debug(
@@ -99,6 +109,7 @@ def run_reason_task(
             len(project.hints),
             len(open_intents),
         )
+        ledger_snapshot = {"task_id": project.project.id, "worker_id": worker.name, "phase": "reason.md"}
         prompt = render_recovery_prompt(
             config,
             "reason.md",
@@ -116,11 +127,46 @@ def run_reason_task(
             project,
             container_manager,
             container_name,
+            ledger_snapshot=ledger_snapshot,
         )
+        if review_report is not None:
+            ledger_settings = config.runtime.hypothesis_ledger
+            prompt += "\n\n" + review_prompt_addon(
+                read_configured_ledger(config, container_manager, project.project.id),
+                closure_obligations=True if ledger_settings is None else ledger_settings.closure_obligations,
+            )
 
         session = driver.prepare_session()
-        command = driver.build_execute(worker, prompt, session)
+        watch = None
+        # 图和台账已经在提示里。reason 只交出 intent；读文件和执行留在 explore。
+        # 无工具用 --no-tools，并且不加载台账扩展。省略 --tools 仍会留下
+        # ledger_read_changes（归档中 PPS off 59 次 reason 调用里 35 次、Palo r2
+        # 12 次里 8 次是 24 tokens 的无文本工具轮）。工具调用本身不是模型失败。
+        previous_tools = worker.env.get("CAIRN_PI_TOOLS")
+        disable_tools = "CAIRN_PI_NO_TOOLS"
+        previous_no_tools = worker.env.get(disable_tools)
+        worker.env["CAIRN_PI_TOOLS"] = ""
+        worker.env[disable_tools] = "1"
+        try:
+            command = driver.build_execute(worker, prompt, session)
+        finally:
+            if previous_tools is None:
+                worker.env.pop("CAIRN_PI_TOOLS", None)
+            else:
+                worker.env["CAIRN_PI_TOOLS"] = previous_tools
+            if previous_no_tools is None:
+                worker.env.pop(disable_tools, None)
+            else:
+                worker.env[disable_tools] = previous_no_tools
         execute_started = time.perf_counter()
+        watch = start_watch(
+            config,
+            container_manager,
+            container_name,
+            fact_committer(client, project.project.id, worker.name),
+            worker_id=worker.name,
+            prompt_snapshot=ledger_snapshot,
+        )
         result = run_worker_process(
             container_manager,
             container_name,
@@ -130,12 +176,7 @@ def run_reason_task(
             timeout_seconds=config.tasks.reason.timeout,
             lease=lease,
             cancellation=cancellation,
-            recovery=start_watch(
-                config,
-                container_manager,
-                container_name,
-                fact_committer(client, project.project.id, worker.name),
-            ),
+            recovery=watch,
         )
         execute_ms = int((time.perf_counter() - execute_started) * 1000)
         total_ms = int((time.perf_counter() - task_started) * 1000)
@@ -184,6 +225,7 @@ def run_reason_task(
                 preview(result.stdout),
                 preview(result.stderr),
             )
+            _settle_reason_watch(watch, False)
             return "failed"
         try:
             model_output = extract_model_output(driver, result.stdout, result.stderr)
@@ -203,6 +245,7 @@ def run_reason_task(
                 preview(result.stdout),
                 preview(result.stderr),
             )
+            _settle_reason_watch(watch, False)
             return f"failed:{exc.failure_class}"
         except Exception as exc:
             LOG.warning(
@@ -215,7 +258,13 @@ def run_reason_task(
                 preview(result.stdout),
                 preview(result.stderr),
             )
-            return "failed"
+            _settle_reason_watch(watch, False)
+            return "failed:contract_invalid"
+        _settle_reason_watch(watch, True)
+        if review_report is not None and kind != "rejected":
+            _apply_attached_review(
+                review_report, config, client, container_manager, project, model_output,
+            )
         if kind == "rejected":
             LOG.warning(
                 "reason rejected project=%s worker=%s execute_ms=%s total_ms=%s stdout_preview=%s",
@@ -227,6 +276,13 @@ def run_reason_task(
             )
             return "rejected"
         if kind == "complete":
+            if claim_unfired_kill(config):
+                LOG.info(
+                    "injected session failure before complete project=%s worker=%s",
+                    project.project.id,
+                    worker.name,
+                )
+                return "failed:injected_session_failure"
             response = client.complete(project.project.id, data["from"], data["description"], worker.name)
             if response.status_code == 403:
                 LOG.info("project became inactive during reason complete project=%s worker=%s", project.project.id, worker.name)
@@ -252,7 +308,13 @@ def run_reason_task(
         if kind == "intents":
             created = 0
             for intent_data in data:
-                response = client.create_intent(project.project.id, intent_data["from"], intent_data["description"], worker.name)
+                response = client.create_intent(
+                    project.project.id,
+                    intent_data["from"],
+                    intent_data["description"],
+                    worker.name,
+                    source_next=intent_data.get("source_next"),
+                )
                 if response.status_code == 403:
                     LOG.info("project became inactive during reason intent create project=%s worker=%s created=%s", project.project.id, worker.name, created)
                     return "success"
@@ -270,10 +332,11 @@ def run_reason_task(
                     continue
                 created += 1
                 LOG.info(
-                    "reason created intent project=%s worker=%s from=%s description=%s",
+                    "reason created intent project=%s worker=%s from=%s source_next=%s description=%s",
                     project.project.id,
                     worker.name,
                     intent_data["from"],
+                    intent_data.get("source_next") or "-",
                     intent_data["description"],
                 )
             LOG.info(
@@ -307,3 +370,20 @@ def run_reason_task(
     finally:
         lease.stop()
         best_effort_release_reason(client, project.project.id, worker.name)
+
+
+def _apply_attached_review(review_report, config, client, container_manager, project, model_output) -> None:
+    try:
+        fresh = client.get_project(project.project.id)
+        current = read_configured_ledger(config, container_manager, project.project.id)
+        report = handle_review_output(
+            model_output,
+            client=client,
+            project=fresh,
+            basis_revision=int(review_report["basis_revision"]),
+            current_document=current,
+        )
+        review_report.update(report)
+    except Exception:
+        LOG.warning("intent review apply failed project=%s", project.project.id, exc_info=True)
+        review_report["retain"] = True

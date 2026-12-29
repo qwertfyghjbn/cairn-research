@@ -58,6 +58,27 @@ CAMPAIGNS = {
     "round4a3": {"model": "deepseek-flash-round4-a3", "config": "round4-a3-recovery",
                  "prices": "deepseek-stable-round4-a3",
                  "pointer": "configs/experiments/admissions/deepseek-round4-a3.json"},
+    "round4pilot": {"model": "deepseek-flash-round4-pilot", "config": "round4-a0-pilot",
+                    "prices": "deepseek-stable-round4-pilot",
+                    "pointer": "configs/experiments/admissions/deepseek-round4-pilot.json"},
+    "round4ba0": {"model": "deepseek-flash-round4b-a0", "config": "round4b-a0-recovery",
+                  "prices": "deepseek-stable-round4b-a0",
+                  "pointer": "configs/experiments/admissions/deepseek-round4b-a0.json"},
+    "round4ba1": {"model": "deepseek-flash-round4b-a1", "config": "round4b-a1-recovery",
+                  "prices": "deepseek-stable-round4b-a1",
+                  "pointer": "configs/experiments/admissions/deepseek-round4b-a1.json"},
+    "round4ba2": {"model": "deepseek-flash-round4b-a2", "config": "round4b-a2-recovery",
+                  "prices": "deepseek-stable-round4b-a2",
+                  "pointer": "configs/experiments/admissions/deepseek-round4b-a2.json"},
+    "round4ba3": {"model": "deepseek-flash-round4b-a3", "config": "round4b-a3-recovery",
+                  "prices": "deepseek-stable-round4b-a3",
+                  "pointer": "configs/experiments/admissions/deepseek-round4b-a3.json"},
+    "fc2f1": {"model": "deepseek-flash-fc2-f1", "config": "fc2-f1-pilot",
+              "prices": "deepseek-stable-fc2-f1",
+              "pointer": "configs/experiments/admissions/deepseek-fc2-f1.json"},
+    "fc2f2": {"model": "deepseek-flash-fc2-f2", "config": "fc2-f2-pilot",
+              "prices": "deepseek-stable-fc2-f2",
+              "pointer": "configs/experiments/admissions/deepseek-fc2-f2.json"},
     "round5b0": {"model": "deepseek-flash-round5-b0", "config": "round5-b0-hypothesis",
                  "prices": "deepseek-stable-round5-b0",
                  "pointer": "configs/experiments/admissions/deepseek-round5-b0.json"},
@@ -67,6 +88,15 @@ CAMPAIGNS = {
     "round5pilot": {"model": "deepseek-flash-round5-pilot", "config": "round5-b1-pilot",
                     "prices": "deepseek-stable-round5-pilot",
                     "pointer": "configs/experiments/admissions/deepseek-round5-pilot.json"},
+    # ledger3 pilot：schema v3 + Pi 扩展传播；准入测试模块按受控分支约定命名
+    # experiments/tests/test_ledger3pilot.py，与既有 campaign 无共享身份。
+    "ledger3pilot": {"model": "deepseek-flash-ledger3-pilot", "config": "ledger3-v3-pilot",
+                     "prices": "deepseek-stable-ledger3-pilot",
+                     "pointer": "configs/experiments/admissions/deepseek-ledger3-pilot.json"},
+    # NYU dev 18 题 × 3 seeds 无台账 admission 基线；observed_evidence 钉 c54-v2 修复后验收。
+    "nyuadmission": {"model": "deepseek-flash-nyu-admission", "config": "nyu-admission-v1",
+                     "prices": "deepseek-stable-nyu-admission",
+                     "pointer": "configs/experiments/admissions/deepseek-nyu-admission.json"},
 }
 
 
@@ -113,6 +143,11 @@ def require_observed(campaign="round1"):
             or {r["workers"] for r in value["cases"]} != {1, 2}
             or not all(r["passed"] and all(r["checks"].values()) for r in value["cases"])):
         raise ValueError("本软件身份的单/双 Worker 观测对照未通过")
+    name = campaign_name(campaign) or "round1"
+    if name.startswith(("round4b", "fc2")):
+        from experiments.protocol.identity import protocol_identity
+        if value.get("protocol_sha256") != protocol_identity():
+            raise ValueError("本 protocol 身份的单/双 Worker 观测对照未通过")
     return cfg["observed_evidence"]
 
 
@@ -131,6 +166,10 @@ def require_admission(campaign=False):
             or row["contract_sha256"] != contract_identity(name)
             or set(row["checks"]) != CHECKS or not all(v is True for v in row["checks"].values())):
         raise ValueError("DeepSeek 限定 admission 未通过或软件已变化")
+    if name and name.startswith(("round4b", "fc2")):
+        from experiments.protocol.identity import protocol_identity
+        if row.get("protocol_sha256") != protocol_identity():
+            raise ValueError("DeepSeek 限定 admission 未通过或 protocol 已变化")
     if name:
         require_observed(name)
         # 已归档的官方页面 bytes 必须与被冻结的合同一致。

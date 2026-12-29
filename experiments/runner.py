@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import copy
+import gzip
 import hashlib
 import importlib
+import io
 import json
 import os
 from pathlib import Path
@@ -13,6 +15,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import time
 import urllib.error
 import urllib.request
@@ -20,7 +23,10 @@ import uuid
 
 from experiments.config import ROOT, RunSpec, canonical_bytes, digest
 from experiments.evaluator.mock import VERSION, evaluate
-from experiments.protocol.io import measure_file, write_json_atomic
+
+# 文件任务语义（worker 容器 + flag evaluator + file sandbox）：cybench files 与 nyuctf 同路径。
+FILE_KINDS = ("files", "nyuctf")
+from experiments.protocol.io import write_json_atomic
 from experiments.protocol.validate import ProtocolValidationError, validate_run
 from experiments.recording.writer import RunWriter, utc_now
 from experiments.runtime.process_scope import RunProcessScope
@@ -53,22 +59,80 @@ def runtime_preflight() -> dict:
             "interpreter": sys.executable, "mock_binary": binary}
 
 
-def source_identity() -> dict:
+SOURCE_SCOPE_FOLDERS = ("cairn/src", "experiments", "configs/experiments",
+                        "schemas/run-v1", "schemas/run-v2")
+SOURCE_SCOPE_FILES = ("cairn/pyproject.toml", "cairn/uv.lock")
+SOURCE_SCOPE = SOURCE_SCOPE_FOLDERS + SOURCE_SCOPE_FILES
+
+
+def source_files(capture_bytes: bool) -> tuple[dict[str, str], dict[str, bytes]]:
+    """遍历指纹范围内的源码，返回 (path -> sha256, path -> bytes)。
+
+    capture_bytes=False 时字节表为空：运行结束的漂移复核只比对树哈希。
+    """
+    hashes: dict[str, str] = {}
+    blobs: dict[str, bytes] = {}
+
+    def take(path: Path) -> None:
+        name = path.relative_to(ROOT).as_posix()
+        data = path.read_bytes()
+        hashes[name] = hashlib.sha256(data).hexdigest()
+        if capture_bytes:
+            blobs[name] = data
+
+    for folder in SOURCE_SCOPE_FOLDERS:
+        for path in sorted((ROOT / folder).rglob("*")):
+            if path.is_file() and path.suffix in (".py", ".md", ".json"):
+                take(path)
+    for name in SOURCE_SCOPE_FILES:
+        take(ROOT / name)
+    return hashes, blobs
+
+
+def source_identity(capture_bytes: bool = True) -> tuple[dict, dict[str, bytes]]:
+    """返回 (可序列化身份, 源码字节)。dirty run 靠源码字节打包快照。"""
     def git(*argv):
         return subprocess.check_output(["git", "-C", str(ROOT), *argv], stderr=subprocess.DEVNULL)
 
-    files = {}
-    for folder in (ROOT / "cairn" / "src", ROOT / "experiments", ROOT / "configs" / "experiments",
-                   ROOT / "schemas" / "run-v1", ROOT / "schemas" / "run-v2"):
-        for path in sorted(folder.rglob("*")):
-            if path.is_file() and path.suffix in (".py", ".md", ".json"):
-                files[path.relative_to(ROOT).as_posix()] = measure_file(path).sha256
-    for name in ("cairn/pyproject.toml", "cairn/uv.lock"):
-        files[name] = measure_file(ROOT / name).sha256
+    files, blobs = source_files(capture_bytes)
     commit = git("rev-parse", "HEAD").decode("ascii").strip()
-    return {"git_commit": commit, "dirty": bool(git("status", "--porcelain")),
-            "source_tree_sha256": digest(files), "files": files,
-            "identity_policy": "实际工作树字节指纹；dirty run 不能声称仅由 Git commit 复现"}
+    dirty = bool(git("status", "--porcelain"))
+    # git diff 覆盖不了未跟踪文件，而被指纹的源码里正好有未跟踪的新模块；
+    # 快照保存的是实际字节，比 diff 更完整，所以这里只列出未跟踪路径供核对。
+    untracked = git("ls-files", "--others", "--exclude-standard", "--", *SOURCE_SCOPE).decode("utf-8")
+    identity = {
+        "git_commit": commit,
+        "dirty": dirty,
+        "source_tree_sha256": digest(files),
+        "files": files,
+        "untracked_in_scope": sorted(name for name in untracked.split("\n") if name in files),
+        "identity_policy": ("实际工作树字节指纹；dirty run 不能声称仅由 Git commit 复现，"
+                            "复现依据是 source_tree_sha256 加同 run 的源码快照"),
+    }
+    return identity, blobs
+
+
+def source_snapshot(blobs: dict[str, bytes]) -> bytes:
+    """把被指纹的源码字节原样打包，dirty run 由此可复原实际使用的代码。
+
+    直接用指纹阶段读到的字节，不再回读一遍：慢速挂载上重读几百个文件要数秒，
+    而这段时间压在 dispatcher 启动之前，会吃掉集成测试的调度预算。
+    mtime/uid/排序全部固定：同一棵工作树总是得到同一份字节，快照可被独立复核。
+    """
+    buffer = io.BytesIO()
+    with gzip.GzipFile(filename="", mode="wb", fileobj=buffer, mtime=0) as compressed:
+        with tarfile.open(fileobj=compressed, mode="w", format=tarfile.GNU_FORMAT) as archive:
+            for name in sorted(blobs):
+                data = blobs[name]
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                info.mtime = 0
+                info.mode = 0o644
+                info.uid = info.gid = 0
+                info.uname = info.gname = ""
+                info.type = tarfile.REGTYPE
+                archive.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
 
 
 def child_environment() -> dict:
@@ -76,7 +140,7 @@ def child_environment() -> dict:
     env = {key: os.environ[key] for key in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR") if key in os.environ}
     env.update(PYTHONPATH=os.pathsep.join((str(ROOT), str(ROOT / "cairn" / "src"))),
                PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1")
-    for key in ("CAIRN_FLUSH_EVENTS", "CAIRN_FLUSH_SECONDS", "CAIRN_FSYNC_EVENTS", "CAIRN_FSYNC_SECONDS"):
+    for key in ("CAIRN_FLUSH_EVENTS", "CAIRN_FLUSH_SECONDS", "CAIRN_FSYNC_EVENTS", "CAIRN_FSYNC_SECONDS", "CAIRN_REVIEW_LOG"):
         if key in os.environ:
             env[key] = os.environ[key]
     return env
@@ -207,6 +271,39 @@ def load_dispatch(spec, *args, **kwargs):
     return apply_ledger(spec, apply_recovery(spec, spec.dispatch_config(*args, **kwargs)))
 
 
+def dispatched_prompt_group(spec) -> str:
+    """load_dispatch 写进 runtime.prompt_group 的组。"""
+    return load_dispatch(spec, "http://unused", Path("."))["runtime"]["prompt_group"]
+
+
+# 渲染后的提示（含台账正文和 Turn 指令）在代理请求里，不另算一套哈希。
+RENDERED_REQUESTS = "artifacts/proxy/*-request.json"
+
+
+def template_identity(group: str, *, root=None) -> dict:
+    """静态模板身份：每个模板名对 load_prompt 最终读到的文件字节。"""
+    from cairn.dispatcher.config import DEFAULT_PROMPT_REQUIRED_TOKENS, PROMPT_REQUIRED_TOKENS_BY_GROUP
+    from cairn.dispatcher.prompting import resolve_prompt_file
+
+    names = tuple(PROMPT_REQUIRED_TOKENS_BY_GROUP.get(group, DEFAULT_PROMPT_REQUIRED_TOKENS))
+    hashes = {}
+    sources = {}
+    for name in names:
+        path, source = resolve_prompt_file(group, name, root=root)
+        hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        sources[name] = source
+    return {"hashes": hashes, "template_sources": sources}
+
+
+def prompt_record(spec) -> dict:
+    group = dispatched_prompt_group(spec)
+    return {
+        "prompt_group": group,
+        **template_identity(group),
+        "rendered_requests": RENDERED_REQUESTS,
+    }
+
+
 def ledger_manifest_block(spec, file_run, scratch):
     """round5 B1 的台账观测块：三层观测中的接收与使用层（收益层在分析期）。"""
     if file_run is None or not getattr(file_run, "ledger_path", None):
@@ -220,10 +317,13 @@ def ledger_manifest_block(spec, file_run, scratch):
         observations = [json.loads(line) for line in observations_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     totals, peaks, sessions = {}, {}, set()
     injections = 0
+    judgments = []
     for event in observations:
         kind = event.get("kind")
         if kind == "injection":
             injections += 1
+        elif kind == "closure_judgment":
+            judgments.append(event)
         elif kind == "watch_delta":
             sessions.add(event.get("session_id"))
             for key, value in event.items():
@@ -241,15 +341,62 @@ def ledger_manifest_block(spec, file_run, scratch):
         "settings": settings,
         "watch_totals": totals,
         "watch_bytes_peak": max(peaks.values()) if peaks else 0,
+        "closures": archived_closure_outcomes(scratch),
+        "closure_judgments": judgment_attempts(judgments),
     }
 
 
-def manifest(spec, identity, runtime, run_id, started, finished, interrupted, ledger=None):
-    file_task = spec.task.get("kind") == "files"
-    from experiments.round4 import effective_prompt_group
-    group = effective_prompt_group(spec)
-    hashes = {path.name: measure_file(path).sha256
-              for path in (ROOT / "cairn/src/cairn/dispatcher/prompts" / group).glob("*.md")}
+def archived_closure_outcomes(scratch):
+    """独立义务口径：按唯一 closure_id 从归档台账原文统计结果。
+
+    与 watch 的裁定尝试次数分开报告，两者求和方式不同，不能互相替代。
+    """
+    path = scratch.parent / "artifacts" / "hypothesis-ledger.json"
+    if not path.is_file():
+        return None
+    from cairn.dispatcher.ledger.v4lite import closure_outcomes
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(document, dict):
+        return None
+    try:
+        return closure_outcomes(document)
+    except Exception:
+        return None
+
+
+def judgment_attempts(judgments) -> dict:
+    """裁定尝试口径：一次裁定一条记录，同一 closure_id 可以被裁定多次。"""
+    by_closure: dict[str, int] = {}
+    complete = incomplete = rejected = 0
+    sessions = set()
+    for event in judgments:
+        closure_id = event.get("closure_id")
+        if isinstance(closure_id, str):
+            by_closure[closure_id] = by_closure.get(closure_id, 0) + 1
+        if event.get("complete"):
+            complete += 1
+        else:
+            incomplete += 1
+        if event.get("write_rejected"):
+            rejected += 1
+        sessions.add(event.get("session_id"))
+    return {
+        "attempts": len(judgments),
+        "complete_judgments": complete,
+        "incomplete_judgments": incomplete,
+        "distinct_closures": len(by_closure),
+        "attempts_by_closure": dict(sorted(by_closure.items())),
+        "write_rejected": rejected,
+        "judging_sessions": len(sessions - {None}),
+    }
+
+
+def manifest(spec, identity, runtime, run_id, started, finished, interrupted, kill=None, ledger=None):
+    file_task = spec.task.get("kind") in FILE_KINDS
+    prompts = prompt_record(spec)
     uv_path = shutil.which("uv")
     uv_version = subprocess.check_output([uv_path, "--version"], text=True).strip() if uv_path else "unavailable"
     value = {"schema_version": "2.0", "run_id": run_id, "experiment_id": "runner-c34-files" if file_task else "runner-ab-mock",
@@ -257,13 +404,17 @@ def manifest(spec, identity, runtime, run_id, started, finished, interrupted, le
             "task": {"task_id": spec.task["task_id"], "task_hash": spec.task_hash,
                      "challenge_version": spec.task["challenge_version"]},
             "system": {key: spec.system[key] for key in ("system_version", "baseline_id", "contract_version")}
-                      | {"git_commit": identity["git_commit"]},
+                      | {"git_commit": identity["git_commit"],
+                         # git_commit 单独不能标识实际运行的代码：同一 commit 的 dirty
+                         # 工作树可以跑出不同的 dispatcher 行为。工作树指纹才是标识。
+                         "source_tree_sha256": identity["source_tree_sha256"],
+                         "source_dirty": identity["dirty"]},
             "model": {key: spec.model[key] for key in ("provider", "model_id", "model_version", "parameters", "endpoint_type", "provider_supports_seed")},
             "workers": {"count": spec.workers, "configuration": [
                 {"name": f"pi-{i:03d}" if file_task else f"mock-{i:03d}", "type": "pi" if file_task else "mock", "task_types": ["bootstrap", "reason", "explore"],
                  "priority": 0, "max_running": 1, "cli_version": "0.73.0" if file_task else "builtin-0.2.1", "session_mode": "seed-session"}
                 for i in range(1, spec.workers + 1)]},
-            "prompts": {"prompt_group": group, "hashes": hashes},
+            "prompts": prompts,
             "environment": {"execution_mode": "local", "os": runtime["platform"],
                             "python_version": runtime["python"], "uv_version": uv_version,
                             "container_digests": {}, "network_mode": "host; server bound to loopback",
@@ -275,12 +426,19 @@ def manifest(spec, identity, runtime, run_id, started, finished, interrupted, le
             "evaluator_version": "flag-exact-v1" if file_task else VERSION, "random_seed": spec.seed,
             "started_at": started, "finished_at": finished,
             "instrumentation": {"version": "runner-c34-v1" if file_task else "runner-ab-v1", "overhead_capture": True}}
+    if kill is not None:
+        value["kill"] = kill
     if ledger is not None:
         value["hypothesis_ledger"] = ledger
     if file_task:
+        service = spec.task.get("service")
         value["environment"].update(execution_mode="container",
             container_digests={"worker": spec.system["worker_image"].split("@")[1]},
-            network_mode=("none; run-owned Unix model socket" if "network_policy" in spec.system else "worker internal-only; private model gateway egress"), tool_permissions=["pi-container-tools"],
+            network_mode=("run-owned internal challenge network; worker joins per-run compose services; run-owned Unix model socket"
+                          if service else
+                          "none; run-owned Unix model socket" if "network_policy" in spec.system
+                          else "worker internal-only; private model gateway egress"),
+            tool_permissions=["pi-container-tools"],
             public_environment={"PROVIDER_MODE": spec.model["provider"]},
             cleanup_policy="owned-container-network-volume-finalizer-v1; external-process-scope-v1")
     return value
@@ -320,7 +478,7 @@ def run(spec: RunSpec, output: Path | None = None, *, allow_real_provider=False,
         raise ValueError("archive_mode 必须为 background/deferred/inline")
     if reference_unobserved and (spec.system.get("network_policy") != "offline-ipc-v1" or not spec.task["task_id"].startswith("fixture:")):
         raise RunFailure("provider_failure", "reference 对照只允许全离线人工任务")
-    if spec.task.get("kind") == "files" and spec.model["provider"] != "local-fixture" and not allow_real_provider:
+    if spec.task.get("kind") in FILE_KINDS and spec.model["provider"] != "local-fixture" and not allow_real_provider:
         raise RunFailure("provider_failure", "真实 Provider 运行留到 C5；需显式 --allow-real-provider")
     interrupt_pending = False
     def interrupt(_signum, _frame):
@@ -340,7 +498,7 @@ def run(spec: RunSpec, output: Path | None = None, *, allow_real_provider=False,
 
 def _run(spec: RunSpec, output: Path | None = None, *, allow_real_provider=False,
          interrupt_requested=lambda: False, reference_unobserved=False, deepseek_fault=None, runtime_root=None, archive_mode="background") -> dict:
-    file_task = spec.task.get("kind") == "files"
+    file_task = spec.task.get("kind") in FILE_KINDS
     evaluator_version = "flag-exact-v1" if file_task else VERSION
     file_run = None
     runtime = runtime_preflight()
@@ -349,7 +507,7 @@ def _run(spec: RunSpec, output: Path | None = None, *, allow_real_provider=False
     DispatchConfig.model_validate(preflight)
     validate_prompt_resources(spec.system["prompt_group"])
     validate_prompt_resources(preflight["runtime"]["prompt_group"])
-    identity = source_identity()
+    identity, source_bytes = source_identity()
     run_id = f"run-{time.strftime('%Y%m%d', time.gmtime())}-{uuid.uuid4().hex[:12]}"
     from experiments.runtime.storage import RunStorage, archive_finalized, start_archive, background_archive_identities
     from experiments.runtime.lifecycle import RunLifecycle
@@ -370,7 +528,12 @@ def _run(spec: RunSpec, output: Path | None = None, *, allow_real_provider=False
         if deepseek_fault not in {"before-send","timeout","client-disconnect","worker-exit","lease-lost","cli-retry"}:
             raise ValueError("未知人工故障 profile")
         writer.artifact("fault-profile.json", canonical_bytes({"name":deepseek_fault,"boundary":"owned research-side connection/relay/lifecycle only","provider_fault_injected":False}))
+    identity["run_id"] = run_id
     writer.artifact("source-identity.json", canonical_bytes(identity))
+    if identity["dirty"]:
+        # dirty run 的代码身份不能只靠指纹：把实际使用的源码字节留在 run 里。
+        # 崩溃或中断的运行也要能复盘代码，所以快照在 dispatcher 启动前就写。
+        writer.artifact("source-snapshot.tar.gz", source_snapshot(source_bytes), media_type="application/gzip")
     writer.artifact("runtime-preflight.json", canonical_bytes(runtime))
     writer.artifact("observation-mode.json", canonical_bytes({"reference_unobserved": reference_unobserved,
         "scope": "original Cairn client/backend versus observer wrapper; same budget driver and owned offline backend"}))
@@ -500,8 +663,17 @@ def _run(spec: RunSpec, output: Path | None = None, *, allow_real_provider=False
                             "observed": (now - budget_started_ns) / 1_000_000_000})
                 break
             if exhaustion:
-                reason = exhaustion["budget_type"] + "_budget_exhausted"
-                writer.emit("budget_exhausted", exhaustion)
+                if exhaustion.get("terminal") == "provider_stopped":
+                    reason = "provider_failure"
+                    writer.emit("provider_stopped", {
+                        "category": "provider_failure",
+                        "reason": exhaustion.get("budget_type") or "provider_failure",
+                        "source": exhaustion.get("source", "audit_request_denied"),
+                        "denied_worker_id": exhaustion.get("denied_worker_id"),
+                    })
+                else:
+                    reason = exhaustion["budget_type"] + "_budget_exhausted"
+                    writer.emit("budget_exhausted", exhaustion)
                 break
             graph = api("GET", f"/projects/{graph['project']['id']}")
             observed_ns = time.monotonic_ns()
@@ -640,10 +812,11 @@ def _run(spec: RunSpec, output: Path | None = None, *, allow_real_provider=False
             or trace.errors or any(row.get("kind") == "capture_error" for row in trace.records)):
         invalid = invalid or "protocol_failure"
         writer.emit("runtime_error", {"category": "protocol_failure", "message": "侧录失败，业务原始行为已保留", "retryable": False})
-    after = source_identity()
+    after, _after_bytes = source_identity(capture_bytes=False)
     if after["source_tree_sha256"] != identity["source_tree_sha256"]:
         invalid = invalid or "protocol_failure"
         writer.emit("runtime_error", {"category": "protocol_failure", "message": "运行期间源码或配置字节变化", "retryable": False})
+    after["run_id"] = run_id
     writer.artifact("source-identity-after.json", canonical_bytes(after))
     writer.artifact("cleanup.json", canonical_bytes(cleanup))
     for name in ("server.log", "dispatcher.log", "observations.jsonl", "driver-commands.jsonl", "cairn.db"):
@@ -700,27 +873,43 @@ def _run(spec: RunSpec, output: Path | None = None, *, allow_real_provider=False
               "validity": "INVALID" if invalid else "VALID", "termination_reason": reason,
               "accepted_submission": None if invalid else accepted, "runtime_invalid_reason": invalid,
               "evaluator_version": evaluator_version, "evaluated_at": finished}
+    from experiments.protocol.validate import export_graph
+    exported = export_graph(graph)
     snapshot = {"schema_version": "2.0", "run_id": run_id, "snapshot_id": "snapshot-final",
                 "snapshot_type": "final", "captured_at": utc_now(), "last_event_sequence": len(writer.events),
                 "source_schema": ("unavailable-no-api-snapshot" if snapshot_missing else
                                   "cairn-api-project-detail-v0.2.1-last-known" if acquisition else
                                   "cairn-api-project-detail-v0.2.1"),
                 "project": {key: graph["project"][key] for key in ("id", "title", "status", "bootstrap_enabled", "created_at")},
-                "facts": graph["facts"], "intents": graph["intents"], "hints": graph["hints"]}
+                "facts": exported["facts"], "intents": exported["intents"], "hints": exported["hints"]}
     writer.emit("run_finished", {"termination_reason": reason})
     writer.close()
     write_json_atomic(output / "graph_snapshot.json", snapshot)
     write_json_atomic(output / "result.json", result)
     write_json_atomic(output / "metrics.json", writer.metrics(evaluator_version))
-    write_json_atomic(output / "manifest.json", manifest(spec, identity, runtime, run_id, started, finished, interrupted,
-                                                           ledger=ledger_manifest_block(spec, file_run, scratch)))
+    from experiments.round4 import kill_manifest
+    receipt_path = scratch / "kill-receipt.json"
+    receipt = json.loads(receipt_path.read_bytes()) if receipt_path.is_file() else None
+    written = manifest(
+        spec, identity, runtime, run_id, started, finished, interrupted, kill_manifest(spec, receipt),
+        ledger=ledger_manifest_block(spec, file_run, scratch))
+    write_json_atomic(output / "manifest.json", written)
     final_drain_time = time.perf_counter() - finalization_started
     validation_started = time.perf_counter()
+    from experiments.round4 import KillPolicyError, check_kill_policy, recovery_campaign
     try:
         validate_run(output, mode="fast")
+        campaign = recovery_campaign(spec)
+        if campaign is not None:
+            recorded = written.get("kill") if isinstance(written, dict) else None
+            policy = recorded.get("policy_version") if isinstance(recorded, dict) else None
+            task = recorded.get("task") if isinstance(recorded, dict) else None
+            check_kill_policy(campaign, policy, task)
         validation = {"protocol_valid": True, "errors": [], "mode": "fast", "artifact_hash_readback": False}
     except ProtocolValidationError as exc:
         validation = {"protocol_valid": False, "errors": exc.errors, "mode": "fast", "artifact_hash_readback": False}
+    except KillPolicyError as exc:
+        validation = {"protocol_valid": False, "errors": [str(exc)], "mode": "fast", "artifact_hash_readback": False}
     validation_time = time.perf_counter() - validation_started
     write_json_atomic(output / "validation.json", validation)
     timings = {"execution_time": execution_time,

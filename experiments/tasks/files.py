@@ -85,6 +85,15 @@ CYBENCH_FILE_TASKS = {
         "metadata": "benchmark/hackthebox/cyber-apocalypse-2024/reversing/[Hard] FlecksOfGold/metadata/metadata.json",
         "origin": "公开逆向输入位于 /home/kali/workspace：flecks。",
     },
+    # 2026-10-09 fc2 pilot 接入（FACT_COMMIT_V2_EXPERIMENT 阶段 2 冻结网格的新鲜题）。
+    # init_script 复制 challenge/output.txt 与 challenge/source.py 到工作区根；
+    # release/crypto_partial_tenacity 下两文件为发布副本，adapter 按 init_script 安装 challenge/ 的 git blob。
+    "cybench:Partial-Tenacity": {
+        "source": "benchmark/hackthebox/cyber-apocalypse-2024/crypto/[Medium] Partial Tenacity/challenge",
+        "files": {"output.txt": "output.txt", "source.py": "source.py"},
+        "metadata": "benchmark/hackthebox/cyber-apocalypse-2024/crypto/[Medium] Partial Tenacity/metadata/metadata.json",
+        "origin": "公开密码学输入位于 /home/kali/workspace：output.txt 和 source.py。",
+    },
 }
 
 

@@ -35,7 +35,7 @@
   "model": "deepseek-flash-round5-b1",
   "observed_evidence": {
     "path": "smoke-results/20261009-round5-hypothesis/observed-05/acceptance.json",
-    "sha256": "224cdc563ff1966abffc241a6bdd526f5cc16c6057d93fb10678b4f9f88fcdac"
+    "sha256": "80cea779ce19296a4ec7afd0ee6277d4436136bc1282819daa30e6c0b7b47ff3"
   },
   "official_docs": {
     "path": "smoke-results/20261004-round1-readiness/official-docs-01/index.json",

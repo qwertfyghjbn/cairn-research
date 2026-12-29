@@ -18,12 +18,22 @@ from cairn.dispatcher.runtime.containers import ContainerManager
 from cairn.dispatcher.runtime.local_backend import LocalBackend
 from cairn.dispatcher.runtime.startup_healthcheck import format_failure_summary, run_startup_healthchecks
 from cairn.dispatcher.scheduler.failure_policy import FailurePolicy, outcome_failure_class
+from cairn.dispatcher.scheduler.ledger_shadow import observe_ledger, read_configured_ledger
+from cairn.dispatcher.collaboration.phase import PhaseGate, bind_project_gate, unresolved_obligations
+from cairn.dispatcher.collaboration.planning import evaluate_planning_opportunity
+from cairn.dispatcher.tasks.intent_review import (
+    ReviewBatch,
+    advice_premise_status,
+    merge_review_batch,
+    record_review_event,
+    review_dispatch_allowed,
+)
 from cairn.dispatcher.scheduler.worker_select import choose_worker
 from cairn.dispatcher.workers.registry import get_driver
 from cairn.dispatcher.tasks.bootstrap import run_bootstrap_task
 from cairn.dispatcher.tasks.explore import run_explore_task
 from cairn.dispatcher.tasks.reason import run_reason_task
-from cairn.server.models import Intent, ProjectDetail, ProjectSummary
+from cairn.server.models import Intent, ProjectDetail, ProjectSummary, intent_is_open
 
 LOG = logging.getLogger(__name__)
 UNHEALTHY_RETRY_AFTER_SECONDS = 5
@@ -65,6 +75,16 @@ class DispatcherLoop:
         self._cleanup_pending: set[str] = set()
         self._inactive_cleanup_done: dict[str, str] = {}
         self.project_cursor = 0
+        self.ledger_shadow_records: list[dict] = []
+        self._ledger_shadow_seen: dict[str, dict] = {}
+        self.review_batches: dict[str, ReviewBatch] = {}
+        self.phase_gates: dict[str, PhaseGate] = {}
+        self.phase_signals: dict[str, dict] = {}
+        self.phase_baselines: dict[str, dict] = {}
+        self.planning_decisions: dict[str, dict] = {}
+        self.advice_events: dict[str, list] = {}
+        self._last_ledger_document: dict[str, dict] = {}
+        self._ledger_revision: dict[str, int] = {}
         self._settings_checked = False
         self._startup_healthchecks_checked = False
 
@@ -297,34 +317,28 @@ class DispatcherLoop:
                 project.project.status,
             )
             return False
-        if self._is_initial_project(project):
-            if project.project.reason is not None:
-                return False
-            if self._project_requires_bootstrap(project):
-                return self._dispatch_initial_project(project)
-            blocked = self._circuit_blocked((summary.id, "reason", None))
-            if blocked is not None:
-                self._log_circuit_skip(
-                    f"project:{summary.id}:reason", summary.id, None, blocked[0], blocked[1]
-                )
-                return False
-            export_yaml = self.client.export_project(summary.id)
-            return self._dispatch_reason(project, export_yaml, "initial")
-        if project.project.reason is None:
-            reason_trigger = self._reason_trigger(project)
-            if reason_trigger is not None:
-                blocked = self._circuit_blocked((summary.id, "reason", None))
-                if blocked is not None:
-                    self._log_circuit_skip(
-                        f"project:{summary.id}:reason", summary.id, None, blocked[0], blocked[1]
-                    )
+        if self._stop_if_permanently_stalled(project):
+            return False
+        self._observe_ledger_shadow(project)
+        self._sync_review_ledger(project)
+        self._accumulate_phase_signals(project)
+        gate = self._phase_gate(project.project.id)
+        if not self._reason_is_running(project):
+            if self._is_initial_project(project):
+                if project.project.reason is not None:
                     return False
-                export_yaml = self.client.export_project(summary.id)
-                return self._dispatch_reason(project, export_yaml, reason_trigger)
+                if self._project_requires_bootstrap(project):
+                    return self._dispatch_initial_project(project)
+            if self._finalize_worker_phase(project):
+                return True
+            if gate.phase != "worker":
+                return False
+        elif gate.phase != "worker":
+            return False
         running_intent_ids = self._project_running_explore_intents(summary.id)
         blocked_intent_ids: set[str] = set()
         for intent in project.intents:
-            if intent.to is None and intent.worker is None and not self._is_bootstrap_intent(intent):
+            if intent_is_open(intent) and intent.worker is None and not self._is_bootstrap_intent(intent):
                 blocked = self._circuit_blocked((summary.id, "explore", intent.id))
                 if blocked is not None:
                     blocked_intent_ids.add(intent.id)
@@ -334,10 +348,11 @@ class DispatcherLoop:
         unclaimed_intents = [
             intent
             for intent in project.intents
-            if intent.to is None
+            if intent_is_open(intent)
             and intent.worker is None
             and intent.id not in running_intent_ids
             and intent.id not in blocked_intent_ids
+            and not self._review_pending(summary.id, intent.id)
             and not self._is_bootstrap_intent(intent)
         ]
         if running_intent_ids and not unclaimed_intents:
@@ -372,6 +387,71 @@ class DispatcherLoop:
             len(project.intents),
         )
         return False
+
+    def _circuit_disposition(self, key: tuple[str, str, str | None]) -> str:
+        """open = 永久熔断；backoff = 仍可在窗口结束后重试；free = 当前可派发。"""
+        if self.failure_policy.blocked_circuit(key) is not None:
+            return "open"
+        if self.failure_policy.in_backoff(key) is not None:
+            return "backoff"
+        return "free"
+
+    def _permanently_stalled(self, project: ProjectDetail) -> bool:
+        """没有任何正在执行的任务，且每条剩余候选都已永久熔断。
+
+        退避中的键、尚未失败的 reason/explore/bootstrap、以及图无变化但熔断
+        并未覆盖全部候选的空闲，都不是终态。后者继续交给墙钟预算。
+        """
+        project_id = project.project.id
+        gate = (getattr(self, "phase_gates", None) or {}).get(project_id)
+        if gate is not None and gate.phase == "reason" and gate.phase_id:
+            recorded = (getattr(self, "planning_decisions", None) or {}).get(project_id, {}).get(gate.phase_id)
+            if recorded and recorded.get("contract_pending"):
+                return False
+        if self._project_running_task_count(project_id) > 0:
+            return False
+        if project.project.reason is not None:
+            return False
+        if any(intent.worker is not None for intent in project.intents):
+            return False
+        if self._is_initial_project(project) and self._project_requires_bootstrap(project):
+            intent = self._get_bootstrap_intent(project)
+            if intent is None or intent.worker is not None:
+                return False
+            return self._circuit_disposition((project_id, "bootstrap", intent.id)) == "open"
+
+        saw_open = False
+        if self._reason_trigger(project) is not None:
+            disposition = self._circuit_disposition((project_id, "reason", None))
+            if disposition == "backoff":
+                return False
+            if disposition == "free":
+                return False
+            saw_open = True
+        for intent in project.intents:
+            if not intent_is_open(intent) or self._is_bootstrap_intent(intent):
+                continue
+            disposition = self._circuit_disposition((project_id, "explore", intent.id))
+            if disposition == "backoff":
+                return False
+            if disposition == "free":
+                return False
+            saw_open = disposition == "open"
+            if not saw_open:
+                return False
+        return saw_open
+
+    def _stop_if_permanently_stalled(self, project: ProjectDetail) -> bool:
+        if not self._permanently_stalled(project):
+            return False
+        self._log_changed(
+            f"project:{project.project.id}:stalled",
+            logging.WARNING,
+            "stop project=%s because no runnable, in-flight, or recoverable work remains terminal_reason=circuit_open",
+            project.project.id,
+        )
+        self.client.update_project_status(project.project.id, "stopped")
+        return True
 
     def _circuit_blocked(self, key: tuple[str, str, str | None]) -> tuple[str, dict] | None:
         """该调度键是否被熔断/退避阻止；返回 (原因, circuit 描述) 或 None。"""
@@ -442,7 +522,9 @@ class DispatcherLoop:
             return False
         return self._dispatch_bootstrap(project, intent)
 
-    def _dispatch_reason(self, project: ProjectDetail, export_yaml: str, trigger: str) -> bool:
+    def _dispatch_reason(
+        self, project: ProjectDetail, export_yaml: str, trigger: str, review_report: dict | None = None,
+    ) -> bool:
         selection = self._select_worker(project.project.id, "reason")
         worker = selection.worker
         if worker is None:
@@ -486,6 +568,7 @@ class DispatcherLoop:
                 export_yaml,
                 worker,
                 cancellation := TaskCancellation(),
+                review_report,
             )
         except Exception:
             LOG.exception("failed to submit reason task project=%s worker=%s", project.project.id, worker.name)
@@ -500,6 +583,7 @@ class DispatcherLoop:
             fact_count=len(project.facts),
             hint_count=len(project.hints),
             open_intent_count=self._project_open_intent_count(project),
+            review_report=review_report,
         )
         self.runtime_project_ids.add(project.project.id)
         self._clear_project_log_state(project.project.id)
@@ -721,14 +805,14 @@ class DispatcherLoop:
         return len(self.runtime_project_ids & active_ids)
 
     def _project_open_intent_count(self, project: ProjectDetail) -> int:
-        return sum(1 for intent in project.intents if intent.to is None)
+        return sum(1 for intent in project.intents if intent_is_open(intent))
 
     def _is_bootstrap_intent(self, intent: Intent) -> bool:
         return (
             intent.description == BOOTSTRAP_INTENT_DESCRIPTION
             and intent.creator == BOOTSTRAP_INTENT_CREATOR
             and intent.from_ == ["origin"]
-            and intent.to is None
+            and intent_is_open(intent)
         )
 
     def _get_bootstrap_intent(self, project: ProjectDetail) -> Intent | None:
@@ -779,6 +863,758 @@ class DispatcherLoop:
         intent = Intent.model_validate(response.data)
         LOG.info("created bootstrap intent project=%s intent=%s", project_id, intent.id)
         return intent
+
+    def _phase_gate(self, project_id: str) -> PhaseGate:
+        gates = getattr(self, "phase_gates", None)
+        if gates is None:
+            self.phase_gates = {}
+            gates = self.phase_gates
+        gate = gates.get(project_id)
+        if gate is None:
+            gate = PhaseGate()
+            gates[project_id] = gate
+            bind_project_gate(project_id, gate)
+        return gate
+
+    def _hold_review(self, project_id: str, intent_ids: list[str], phase_id: str) -> None:
+        """维护后的关联工单先复核。决定落地前，旧计划不能再被领取。"""
+        holds = getattr(self, "review_holds", None)
+        if holds is None:
+            self.review_holds = {}
+            holds = self.review_holds
+        holds[project_id] = {"phase_id": phase_id, "intent_ids": list(dict.fromkeys(intent_ids))}
+        record_review_event(
+            "review_hold",
+            project_id=project_id,
+            phase_id=phase_id,
+            intent_ids=holds[project_id]["intent_ids"],
+        )
+
+    def _review_pending(self, project_id: str, intent_id: str) -> bool:
+        held = (getattr(self, "review_holds", None) or {}).get(project_id) or {}
+        return intent_id in (held.get("intent_ids") or [])
+
+    def _release_review_hold(self, project_id: str, report: dict) -> None:
+        holds = getattr(self, "review_holds", None)
+        if holds is None or project_id not in holds:
+            return
+        held = set(holds[project_id].get("intent_ids") or [])
+        settled = set(report.get("applied") or []) | set(report.get("deferred") or [])
+        if report.get("decisions"):
+            settled.update(held)
+        remaining = [intent_id for intent_id in held if intent_id not in settled]
+        if remaining and not report.get("decisions"):
+            holds[project_id]["intent_ids"] = remaining
+            record_review_event(
+                "review_hold_retained",
+                project_id=project_id,
+                phase_id=holds[project_id].get("phase_id"),
+                intent_ids=remaining,
+            )
+            return
+        holds.pop(project_id, None)
+        record_review_event(
+            "review_hold_released",
+            project_id=project_id,
+            phase_id=report.get("phase_id"),
+            applied=sorted(settled & held),
+        )
+
+    def _claimable_explore_intents(self, project: ProjectDetail) -> list[Intent]:
+        running = self._project_running_explore_intents(project.project.id)
+        claimable = []
+        for intent in project.intents:
+            if not intent_is_open(intent) or intent.worker is not None or intent.id in running:
+                continue
+            if self._is_bootstrap_intent(intent):
+                continue
+            if self._circuit_blocked((project.project.id, "explore", intent.id)) is not None:
+                continue
+            if self._review_pending(project.project.id, intent.id):
+                continue
+            claimable.append(intent)
+        return claimable
+
+    def _explores_outstanding(self, project: ProjectDetail) -> bool:
+        if self._project_running_explore_intents(project.project.id):
+            return True
+        return any(
+            intent_is_open(intent) and intent.worker is not None and not self._is_bootstrap_intent(intent)
+            for intent in project.intents
+        )
+
+    def _reason_is_running(self, project: ProjectDetail) -> bool:
+        if project.project.reason is not None:
+            return True
+        return any(
+            task.project_id == project.project.id and task.task_type == "reason"
+            for task in self.futures.values()
+        )
+
+    def _accumulate_phase_signals(self, project: ProjectDetail) -> None:
+        signals = getattr(self, "phase_signals", None)
+        if signals is None:
+            self.phase_signals = {}
+            signals = self.phase_signals
+        slot = signals.setdefault(project.project.id, {})
+        checkpoint = self.reason_checkpoints.get(project.project.id)
+        facts = len(project.facts)
+        hints = len(project.hints)
+        opens = self._project_open_intent_count(project)
+        if checkpoint is None:
+            slot["initial"] = True
+            slot["fact_delta"] = 0
+            slot["hint_delta"] = 0
+            slot["previous_open"] = opens
+        else:
+            slot["initial"] = False
+            slot["fact_delta"] = max(int(slot.get("fact_delta") or 0), facts - checkpoint.fact_count)
+            slot["hint_delta"] = max(int(slot.get("hint_delta") or 0), hints - checkpoint.hint_count)
+            slot["previous_open"] = checkpoint.open_intent_count
+            if checkpoint.open_intent_count > 0 and opens == 0:
+                slot["open_hit_zero"] = True
+        slot["open_count"] = opens
+
+    def _phase_has_inputs(self, project_id: str) -> bool:
+        slot = (getattr(self, "phase_signals", None) or {}).get(project_id) or {}
+        batch = (getattr(self, "review_batches", None) or {}).get(project_id)
+        candidates = batch.candidates if batch is not None else []
+        advice = (getattr(self, "advice_events", None) or {}).get(project_id) or []
+        document = (getattr(self, "_last_ledger_document", None) or {}).get(project_id) or {}
+        pending = unresolved_obligations(document) if self._closure_obligations() else []
+        gate = (getattr(self, "phase_gates", None) or {}).get(project_id)
+        revision = document.get("revision") if isinstance(document, dict) else None
+        needs_maintenance = bool(pending) and (gate is None or gate.planner_input_revision != revision)
+        return bool(
+            candidates or advice or slot.get("initial") or slot.get("fact_delta")
+            or slot.get("hint_delta") or slot.get("open_hit_zero") or needs_maintenance
+        )
+
+    def _begin_phase_drain(self, project: ProjectDetail) -> None:
+        gate = self._phase_gate(project.project.id)
+        if gate.phase == "draining":
+            return
+        phase_id = gate.begin_drain()
+        started = getattr(self, "_phase_started_ns", None)
+        if started is None:
+            self._phase_started_ns = {}
+            started = self._phase_started_ns
+        started[project.project.id] = time.time_ns()
+        batch = (getattr(self, "review_batches", None) or {}).get(project.project.id)
+        record_review_event(
+            "phase_drain",
+            project_id=project.project.id,
+            phase_id=phase_id,
+            epoch=gate.epoch,
+            candidate_count=0 if batch is None else len(batch.candidates),
+            open_intent_count=self._project_open_intent_count(project),
+            inflight=gate.inflight_count(),
+        )
+
+    def _note_phase_open(self, project: ProjectDetail) -> None:
+        """可执行工作还在时不结算。同一组阻塞大约一分钟记一次，用来看阶段会不会停住。"""
+        holds = getattr(self, "_phase_hold", None)
+        if holds is None:
+            self._phase_hold = {}
+            holds = self._phase_hold
+        claimable = [intent.id for intent in self._claimable_explore_intents(project)]
+        running = sorted(self._project_running_explore_intents(project.project.id))
+        held = [
+            intent.id for intent in project.intents
+            if intent_is_open(intent) and intent.worker is not None and not self._is_bootstrap_intent(intent)
+        ]
+        signature = (tuple(claimable), tuple(running), tuple(held))
+        slot = holds.setdefault(project.project.id, {})
+        now = time.monotonic()
+        if signature == slot.get("signature") and now - float(slot.get("logged_at") or 0) < 60:
+            return
+        if "since" not in slot:
+            slot["since"] = now
+        slot["signature"] = signature
+        slot["logged_at"] = now
+        batch = (getattr(self, "review_batches", None) or {}).get(project.project.id)
+        record_review_event(
+            "phase_open",
+            project_id=project.project.id,
+            claimable=claimable,
+            running=running,
+            held=held,
+            candidate_count=0 if batch is None else len(batch.candidates),
+            open_for_s=round(now - float(slot["since"]), 1),
+        )
+
+    def _note_phase_waiting(self, project: ProjectDetail) -> None:
+        waits = getattr(self, "_phase_wait_log", None)
+        if waits is None:
+            self._phase_wait_log = {}
+            waits = self._phase_wait_log
+        gate = self._phase_gate(project.project.id)
+        now = time.monotonic()
+        if now - float(waits.get(project.project.id) or 0) < 60:
+            return
+        waits[project.project.id] = now
+        record_review_event(
+            "phase_wait",
+            project_id=project.project.id,
+            phase_id=gate.phase_id,
+            inflight=gate.inflight_count(),
+            running=sorted(self._project_running_explore_intents(project.project.id)),
+        )
+
+    def _finalize_worker_phase(self, project: ProjectDetail) -> bool:
+        """阶段结束才判决一次。Worker 阶段和排空阶段都不派发 Reason。"""
+        project_id = project.project.id
+        gate = self._phase_gate(project_id)
+        decisions = getattr(self, "planning_decisions", None)
+        if decisions is None:
+            self.planning_decisions = {}
+            decisions = self.planning_decisions
+        book = decisions.get(project_id) or {}
+        if gate.phase == "reason" and gate.phase_id:
+            recorded = book.get(gate.phase_id)
+            if self._reason_is_running(project):
+                return False
+            if recorded and recorded.get("contract_pending"):
+                return self._retry_failed_planning_contract(project, recorded)
+            if recorded and recorded.get("dispatch") and not recorded.get("dispatched"):
+                return self._dispatch_planning_reason(project, recorded)
+            if recorded and recorded.get("dispatched"):
+                self._resume_after_reason(project_id)
+            return False
+        if gate.phase == "worker":
+            if self._claimable_explore_intents(project) or self._explores_outstanding(project):
+                self._note_phase_open(project)
+                return False
+            if not self._phase_has_inputs(project_id):
+                return False
+            if self.failure_policy.in_backoff((project_id, "reason", None)) is not None:
+                self._note_reason_backoff(project)
+                return False
+            self._begin_phase_drain(project)
+        if gate.phase != "draining":
+            return False
+        if self._explores_outstanding(project) or gate.inflight_count():
+            self._note_phase_waiting(project)
+            return False
+        if self._claimable_explore_intents(project):
+            phase_id = gate.phase_id
+            gate.abort_drain()
+            record_review_event(
+                "phase_abort",
+                project_id=project_id,
+                phase_id=phase_id,
+                open_intent_count=self._project_open_intent_count(project),
+            )
+            return False
+        document = (getattr(self, "_last_ledger_document", None) or {}).get(project_id) or {"revision": 0}
+        batch = (getattr(self, "review_batches", None) or {}).get(project_id)
+        frozen = gate.freeze(lambda: int(document.get("revision") or 0))
+        started = (getattr(self, "_phase_started_ns", None) or {}).get(project_id)
+        record_review_event(
+            "phase_freeze",
+            project_id=project_id,
+            phase_id=gate.phase_id,
+            epoch=gate.epoch,
+            worker_input_revision=frozen,
+            candidate_count=0 if batch is None else len(batch.candidates),
+            open_intent_count=self._project_open_intent_count(project),
+            drain_ms=int((time.time_ns() - started) / 1_000_000) if isinstance(started, int) else None,
+        )
+        planner = self._run_planner_closer(gate, document, project)
+        documents = getattr(self, "_last_ledger_document", None)
+        if documents is not None:
+            documents[project_id] = planner["document"]
+        revisions = getattr(self, "_ledger_revision", None)
+        written = planner["document"].get("revision") if isinstance(planner["document"], dict) else None
+        if revisions is not None and isinstance(written, int):
+            revisions[project_id] = written
+        slot = (getattr(self, "phase_signals", None) or {}).get(project_id) or {}
+        batch = (getattr(self, "review_batches", None) or {}).get(project_id)
+        decision = evaluate_planning_opportunity(
+            phase_id=gate.phase_id or "",
+            worker_candidates=list(batch.candidates) if batch is not None else [],
+            fact_delta=int(slot.get("fact_delta") or 0),
+            hint_delta=int(slot.get("hint_delta") or 0),
+            intent_changes={"previous_open": int(slot.get("previous_open") or 0), "open_count": self._project_open_intent_count(project)},
+            settled_snapshot=planner["document"],
+            planner_result=planner,
+            open_intents=[intent for intent in project.intents if intent_is_open(intent)],
+            project=project,
+            baseline=(getattr(self, "phase_baselines", None) or {}).get(project_id),
+            initial=bool(slot.get("initial")),
+            advice_events=list((getattr(self, "advice_events", None) or {}).get(project_id) or []),
+        )
+        decision["worker_input_revision"] = frozen
+        decisions.setdefault(project_id, {})[decision["phase_id"]] = decision
+        if planner.get("maintenance_skip"):
+            decision["maintenance_skip"] = planner["maintenance_skip"]
+        payload = {
+            key: decision[key] for key in (
+                "phase_id", "worker_input_revision", "planner_input_revision",
+                "planner_output_revision", "reason_input_revision", "rules", "dispatch", "skip_reason",
+            )
+        }
+        if decision.get("maintenance_skip"):
+            payload["maintenance_skip"] = decision["maintenance_skip"]
+        record_review_event(
+            "planning_decision", project_id=project_id,
+            candidate_count=len(decision.get("candidates") or []), **payload,
+        )
+        if batch is not None:
+            batch.candidates = []
+        if getattr(self, "advice_events", None) is not None:
+            self.advice_events[project_id] = []
+        if not decision["dispatch"]:
+            gate.close_planner()
+            self._resume_after_reason(project_id, planner["output_revision"])
+            return False
+        blocked = self._circuit_blocked((project_id, "reason", None))
+        if blocked is not None:
+            self._log_circuit_skip(f"project:{project_id}:reason", project_id, None, blocked[0], blocked[1])
+            gate.close_planner()
+            self._resume_after_reason(project_id, planner["output_revision"])
+            return False
+        return self._dispatch_planning_reason(project, decision)
+
+    def _run_planner_closer(self, gate: PhaseGate, document: dict, project: ProjectDetail | None = None) -> dict:
+        view = gate.planner_view(document)
+        current = document
+        changes: list[dict] = []
+        closer = getattr(self, "planner_maintenance", None)
+        maintenance_skip = None
+        if not self._closure_obligations():
+            maintenance_skip = "closure_obligations_off"
+            self._record_planner_maintenance(
+                "planner_maintenance_skipped", gate, document, reason=maintenance_skip,
+            )
+        elif closer is not None and not view["skipped"]:
+            current, changes = closer(document)
+        elif view["skipped"]:
+            maintenance_skip = "no_unresolved_obligations"
+            self._record_planner_maintenance(
+                "planner_maintenance_skipped", gate, document, reason=maintenance_skip,
+            )
+        elif self._v4lite_gate() != "enforce":
+            maintenance_skip = "v4lite_gate_off" if self._v4lite_gate() != "shadow" else "v4lite_gate_shadow"
+            self._record_planner_maintenance(
+                "planner_maintenance_skipped", gate, document, reason=maintenance_skip,
+            )
+        else:
+            current, changes = self._perform_planner_maintenance(gate, document, project)
+        output = current.get("revision") if isinstance(current, dict) else view["input_revision"]
+        if not isinstance(output, int):
+            output = view["input_revision"]
+        if isinstance(current, dict):
+            gate.note_planner_result(current)
+        else:
+            gate.note_planner_output(output)
+        if not self._closure_obligations():
+            gate.unresolved_obligations = []
+        return {
+            "skipped": view["skipped"],
+            "worker_input_revision": gate.frozen_revision,
+            "input_revision": view["input_revision"],
+            "output_revision": output,
+            "unresolved_obligations": list(gate.unresolved_obligations),
+            "changes": changes,
+            "document": current if isinstance(current, dict) else document,
+            "maintenance_skip": maintenance_skip,
+        }
+
+    def _v4lite_gate(self) -> str:
+        from cairn.dispatcher.ledger.runtime import ledger_settings
+
+        settings = ledger_settings(getattr(self, "config", None))
+        return getattr(settings, "v4lite_gate", "off") if settings is not None else "off"
+
+    def _closure_obligations(self) -> bool:
+        from cairn.dispatcher.ledger.runtime import ledger_settings
+
+        settings = ledger_settings(getattr(self, "config", None))
+        if settings is None:
+            return True
+        return bool(getattr(settings, "closure_obligations", True))
+
+    def _record_planner_maintenance(self, kind: str, gate: PhaseGate, document: dict, **fields) -> None:
+        record_review_event(
+            kind,
+            phase_id=gate.phase_id,
+            input_revision=gate.frozen_revision,
+            output_revision=document.get("revision") if isinstance(document, dict) else None,
+            **fields,
+        )
+
+    def _perform_planner_maintenance(self, gate: PhaseGate, document: dict, project: ProjectDetail | None) -> tuple[dict, list]:
+        from cairn.dispatcher.ledger.prompt import render_planner_section
+        from cairn.dispatcher.ledger.propagate import bind_phase, ledger_update
+        from cairn.dispatcher.ledger.runtime import ledger_settings, open_ledger
+        from cairn.dispatcher.ledger.updates import iter_ledger_payloads
+
+        settings = ledger_settings(getattr(self, "config", None))
+        path = settings.path if settings is not None else "hypothesis-ledger.json"
+        prompt = render_planner_section(
+            document, path=path, closure_obligations=self._closure_obligations(),
+        )
+        pending = [
+            ref
+            for row in gate.unresolved_obligations
+            for ref in (row.get("pending") or [])
+        ]
+        self._record_planner_maintenance(
+            "planner_maintenance_started", gate, document, pending_count=len(pending),
+        )
+        text = ""
+        session_id = None
+        error = None
+        caller = getattr(self, "planner_model", None)
+        if caller is not None:
+            text, session_id = caller(prompt)
+        elif project is None or not hasattr(getattr(self, "container_manager", None), "build_exec_process"):
+            error = "planner_runtime_unavailable"
+        else:
+            selection = self._select_worker(project.project.id, "reason")
+            if selection.worker is None:
+                error = "no_worker"
+            else:
+                from cairn.dispatcher.tasks.planner import run_planner_maintenance
+
+                called = run_planner_maintenance(
+                    self.config, self.container_manager, project, selection.worker, prompt,
+                )
+                text = called.get("text") or ""
+                session_id = called.get("session_id")
+                error = called.get("error")
+        current = document
+        accepted = 0
+        rejected = 0
+        changes: list[dict] = []
+        if error is None:
+            fences = [item for _index, item, _raw in iter_ledger_payloads(text) if isinstance(item, dict)]
+            if not fences:
+                error = "no_ledger_fence"
+            else:
+                store = getattr(self, "planner_store", None)
+                if store is None and project is not None and settings is not None:
+                    store = open_ledger(
+                        settings, self.container_manager, self.container_manager.container_name(project.project.id),
+                    )
+                if store is None:
+                    error = "planner_store_unavailable"
+                else:
+                    bind_phase(store, gate)
+                    submitted = ledger_update(
+                        store, fences[0], role="planner", base_revision=gate.frozen_revision, worker_id="planner",
+                        v4lite_gate=self._v4lite_gate(),
+                        closure_obligations=self._closure_obligations(),
+                    )
+                    accepted = int(submitted.get("accepted") or 0)
+                    rejected = int(submitted.get("rejected") or 0)
+                    changes = _accepted_maintenance_changes(submitted)
+                    loaded = store.load()
+                    if isinstance(loaded, dict):
+                        current = loaded
+        self._record_planner_maintenance(
+            "planner_maintenance_completed",
+            gate,
+            current,
+            session_id=session_id,
+            accepted=accepted,
+            rejected=rejected,
+            error=error,
+        )
+        return current, changes
+
+    def _hold_planning_contract(self, project_id: str) -> None:
+        gate = self._phase_gate(project_id)
+        book = (getattr(self, "planning_decisions", None) or {}).get(project_id) or {}
+        decision = book.get(gate.phase_id) if gate.phase_id else None
+        if decision is None:
+            return
+        decision["contract_pending"] = True
+        decision["dispatched"] = False
+        record_review_event(
+            "planning_contract_invalid",
+            project_id=project_id,
+            phase_id=gate.phase_id,
+        )
+
+    def _retry_failed_planning_contract(self, project: ProjectDetail, recorded: dict) -> bool:
+        project_id = project.project.id
+        if self._project_open_intent_count(project) > 0:
+            recorded["contract_pending"] = False
+            self._resume_after_reason(project_id)
+            return False
+        blocked = self._circuit_blocked((project_id, "reason", None))
+        if blocked is not None:
+            if blocked[0] == "circuit_open":
+                self._note_planning_contract_exhausted(project, recorded, blocked)
+            else:
+                self._note_reason_backoff(project)
+            return False
+        if not recorded.get("dispatched"):
+            return self._dispatch_planning_reason(project, recorded)
+        return False
+
+    def _note_planning_contract_exhausted(self, project: ProjectDetail, recorded: dict, blocked) -> None:
+        noted = getattr(self, "_contract_exhausted_noted", None)
+        if noted is None:
+            self._contract_exhausted_noted = set()
+            noted = self._contract_exhausted_noted
+        phase_id = recorded.get("phase_id")
+        key = (project.project.id, phase_id)
+        if key in noted:
+            return
+        noted.add(key)
+        detail = blocked[1] if isinstance(blocked, tuple) and len(blocked) > 1 else {}
+        record_review_event(
+            "planning_contract_exhausted",
+            project_id=project.project.id,
+            phase_id=phase_id,
+            failure_class=detail.get("failure_class"),
+            retry_count=detail.get("retry_count"),
+            retry_limit=detail.get("retry_limit"),
+        )
+
+    def _live_open_intent_count(self, project_id: str) -> int:
+        client = getattr(self, "client", None)
+        if client is None or not hasattr(client, "get_project"):
+            return 0
+        try:
+            project = client.get_project(project_id)
+        except Exception:
+            return 0
+        return self._project_open_intent_count(project)
+
+    def _classification_armed(self) -> bool:
+        from cairn.dispatcher.ledger.runtime import ledger_settings
+
+        settings = ledger_settings(getattr(self, "config", None))
+        gate = getattr(settings, "v4lite_gate", "off") if settings is not None else "off"
+        return gate in ("shadow", "enforce")
+
+    def _note_reason_backoff(self, project: ProjectDetail) -> None:
+        noted = getattr(self, "_reason_backoff_noted", None)
+        if noted is None:
+            self._reason_backoff_noted = {}
+            noted = self._reason_backoff_noted
+        now = time.monotonic()
+        if now - float(noted.get(project.project.id) or 0) < 60:
+            return
+        noted[project.project.id] = now
+        blocked = self._circuit_blocked((project.project.id, "reason", None))
+        detail = {} if blocked is None else blocked[1]
+        record_review_event(
+            "phase_reason_backoff",
+            project_id=project.project.id,
+            failure_class=detail.get("failure_class"),
+            retry_count=detail.get("retry_count"),
+            retry_limit=detail.get("retry_limit"),
+        )
+
+    def _dispatch_planning_reason(self, project: ProjectDetail, decision: dict) -> bool:
+        gate = self._phase_gate(project.project.id)
+        if gate.phase == "planner":
+            gate.note_substantive(True)
+            gate.close_planner()
+        document = (getattr(self, "_last_ledger_document", None) or {}).get(project.project.id) or {}
+        output = decision.get("planner_output_revision")
+        if isinstance(output, int):
+            document = {**document, "revision": output}
+        gate.reason_view(document)
+        export_yaml = self.client.export_project(project.project.id)
+        report = {"basis_revision": output, "phase_id": decision["phase_id"], "retain": True, "deferred": [], "applied": []}
+        review_ids = [
+            intent_id for intent_id in (decision.get("review_intents") or []) if isinstance(intent_id, str)
+        ]
+        if review_ids:
+            report["review_intents"] = review_ids
+            self._hold_review(project.project.id, review_ids, decision["phase_id"])
+        dispatched = self._dispatch_reason(project, export_yaml, f"planning:{decision['phase_id']}", report)
+        decision["dispatched"] = bool(dispatched)
+        return bool(dispatched)
+
+    def _resume_after_reason(self, project_id: str, revision: int | None = None) -> None:
+        gates = getattr(self, "phase_gates", None)
+        gate = None if gates is None else gates.get(project_id)
+        if gate is None or gate.phase not in ("planner", "reason"):
+            return
+        if revision is None:
+            cached = (getattr(self, "_ledger_revision", None) or {}).get(project_id) or 0
+            output = gate.planner_output_revision or 0
+            revision = max(int(cached), int(output))
+        recorded = (getattr(self, "planning_decisions", None) or {}).get(project_id, {}).get(gate.phase_id)
+        if recorded is not None:
+            recorded["contract_pending"] = False
+        gate.resume(int(revision), int(revision))
+        baselines = getattr(self, "phase_baselines", None)
+        if baselines is not None:
+            baselines.pop(project_id, None)
+        started = (getattr(self, "_phase_started_ns", None) or {}).pop(project_id, None)
+        record_review_event(
+            "phase_resume",
+            project_id=project_id,
+            ledger_revision=int(revision),
+            planner_input_revision=gate.planner_input_revision,
+            planner_output_revision=gate.planner_output_revision,
+            phase_ms=int((time.time_ns() - started) / 1_000_000) if isinstance(started, int) else None,
+            unresolved=len(gate.unresolved_obligations),
+        )
+
+    def _note_review_candidates(self, project_id: str, revision: int, candidates: list[dict]) -> None:
+        batches = getattr(self, "review_batches", None)
+        if batches is None or not candidates:
+            return
+        batches[project_id] = merge_review_batch(batches.get(project_id), revision, candidates)
+
+    def _dispatch_pending_review(self, project: ProjectDetail) -> bool:
+        """Worker 阶段只积累。派发改由阶段结束时的那一次判决决定。"""
+        return False
+
+    def _settle_review_batch(self, project_id: str, report: dict, success: bool) -> None:
+        batches = getattr(self, "review_batches", None)
+        if batches is None:
+            return
+        batch = batches.get(project_id)
+        if batch is None:
+            return
+        retain = (not success) or bool(report.get("retain")) or batch.dirty or batch.revision != batch.basis_revision
+        batch.in_flight = False
+        batch.basis_revision = None
+        batch.dirty = False
+        if not retain:
+            batch.candidates = []
+
+    def _sync_review_ledger(self, project: ProjectDetail) -> None:
+        revisions = getattr(self, "_ledger_revision", None)
+        sync = getattr(getattr(self, "client", None), "sync_review_ledger", None)
+        if revisions is None or sync is None:
+            return
+        revision = revisions.get(project.project.id)
+        if revision is None:
+            return
+        document = None
+        try:
+            reader = getattr(self, "ledger_shadow_reader", None)
+            if reader is None:
+                document = read_configured_ledger(
+                    getattr(self, "config", None),
+                    getattr(self, "container_manager", None),
+                    project.project.id,
+                )
+            else:
+                document = reader(project.project.id)
+        except Exception:
+            document = None
+        if not isinstance(document, dict):
+            document = None
+        drop_ids = []
+        events = getattr(self, "advice_events", None)
+        if events is None:
+            self.advice_events = {}
+            events = self.advice_events
+        noted = events.setdefault(project.project.id, [])
+        for intent in project.intents:
+            if not intent_is_open(intent) or intent.review_advice not in ("reuse", "revalidate", "adjust"):
+                continue
+            status = advice_premise_status(intent, document, revision)
+            if status == "keep":
+                continue
+            noted.append({"intent_id": intent.id, "status": status})
+            if status == "drop":
+                drop_ids.append(intent.id)
+        result = sync(project.project.id, revision, drop_ids)
+        if not getattr(result, "ok", False) or not isinstance(getattr(result, "data", None), dict):
+            return
+        if result.data.get("advice_dropped"):
+            record_review_event(
+                "advice_dropped",
+                project_id=project.project.id,
+                ledger_revision=revision,
+                count=result.data.get("advice_dropped"),
+            )
+
+    def _observe_ledger_shadow(self, project: ProjectDetail) -> None:
+        """同一轮询里记录台账候选。不改变 _reason_trigger，也不派发 Reason。"""
+        try:
+            reader = getattr(self, "ledger_shadow_reader", None)
+            if reader is None:
+                document = read_configured_ledger(
+                    getattr(self, "config", None),
+                    getattr(self, "container_manager", None),
+                    project.project.id,
+                )
+            else:
+                document = reader(project.project.id)
+            if not isinstance(document, dict):
+                return
+            seen = getattr(self, "_ledger_shadow_seen", None)
+            records = getattr(self, "ledger_shadow_records", None)
+            if seen is None or records is None:
+                return
+            open_intents = [intent.id for intent in project.intents if intent_is_open(intent)]
+            record = observe_ledger(
+                seen.get(project.project.id),
+                document,
+                open_intents=open_intents,
+                observed_ns=time.time_ns(),
+            )
+            seen[project.project.id] = record["baseline"]
+            baselines = getattr(self, "phase_baselines", None)
+            if baselines is None:
+                self.phase_baselines = {}
+                baselines = self.phase_baselines
+            if project.project.id not in baselines:
+                baselines[project.project.id] = record["baseline"]
+            revisions = getattr(self, "_ledger_revision", None)
+            revision = document.get("revision")
+            if revisions is not None and isinstance(revision, int):
+                revisions[project.project.id] = revision
+            documents = getattr(self, "_last_ledger_document", None)
+            if documents is None:
+                self._last_ledger_document = {}
+                documents = self._last_ledger_document
+            documents[project.project.id] = document
+            gate = (getattr(self, "phase_gates", None) or {}).get(project.project.id)
+            if (
+                gate is not None
+                and gate.phase not in ("worker", "draining")
+                and isinstance(gate.frozen_revision, int)
+                and isinstance(revision, int)
+                and revision != gate.frozen_revision
+            ):
+                record_review_event(
+                    "late_ledger_revision",
+                    project_id=project.project.id,
+                    phase=gate.phase,
+                    phase_id=gate.phase_id,
+                    frozen_revision=gate.frozen_revision,
+                    ledger_revision=revision,
+                )
+            if record["candidate_count"] == 0:
+                return
+            revision = document.get("revision")
+            self._note_review_candidates(
+                project.project.id,
+                revision if isinstance(revision, int) else 0,
+                record["candidates"],
+            )
+            row = {
+                "project_id": project.project.id,
+                "observed_ns": record["observed_ns"],
+                "candidate_count": record["candidate_count"],
+                "open_intents": open_intents,
+                "candidates": record["candidates"],
+            }
+            records.append(row)
+            LOG.info(
+                "ledger replan shadow project=%s candidates=%s open_intents=%s kinds=%s",
+                project.project.id,
+                row["candidate_count"],
+                open_intents,
+                [item["kind"] + ":" + item["hypothesis_id"] for item in row["candidates"]],
+            )
+        except Exception:
+            LOG.debug("ledger replan shadow skipped project=%s", project.project.id, exc_info=True)
 
     def _reason_trigger(self, project: ProjectDetail) -> str | None:
         open_intent_count = self._project_open_intent_count(project)
@@ -847,6 +1683,9 @@ class DispatcherLoop:
                         failure_class or "none",
                     )
                 self._clear_project_log_state(task.project_id)
+                if task.review_report is not None:
+                    self._settle_review_batch(task.project_id, task.review_report, outcome == "success")
+                    self._release_review_hold(task.project_id, task.review_report)
                 if outcome == "unhealthy":
                     retry_after_seconds = UNHEALTHY_RETRY_AFTER_SECONDS
                     self.worker_unhealthy_until[task.worker_name] = time.time() + retry_after_seconds
@@ -879,6 +1718,14 @@ class DispatcherLoop:
                         hint_count=task.hint_count,
                         open_intent_count=task.open_intent_count,
                     )
+                    signals = getattr(self, "phase_signals", None)
+                    if signals is not None:
+                        signals.pop(task.project_id, None)
+                if task.task_type == "reason":
+                    if outcome == "failed:contract_invalid" and self._live_open_intent_count(task.project_id) == 0:
+                        self._hold_planning_contract(task.project_id)
+                    else:
+                        self._resume_after_reason(task.project_id)
                     LOG.debug(
                         "reason checkpoint updated project=%s facts=%s hints=%s open_intents=%s",
                         task.project_id,
@@ -888,6 +1735,8 @@ class DispatcherLoop:
                     )
             except Exception:
                 LOG.exception("task crashed project=%s task=%s worker=%s", task.project_id, task.task_type, task.worker_name)
+                if task.review_report is not None:
+                    self._settle_review_batch(task.project_id, task.review_report, False)
 
     def _cleanup_completed_containers(self, summaries: list[ProjectSummary]) -> None:
         for summary in summaries:
@@ -1041,3 +1890,21 @@ class DispatcherLoop:
         if any(result.ok for result in results):
             return
         raise RuntimeError(format_failure_summary(results))
+
+
+def _accepted_maintenance_changes(submitted: dict) -> list[dict]:
+    """一次维护提交里被接受的操作。判决用它对照冻结输入，不看被拒的分类。"""
+    changes = []
+    for row in submitted.get("receipts") or []:
+        if not isinstance(row, dict) or not row.get("accepted") or int(row.get("op_index", -1)) < 0:
+            continue
+        changes.append({
+            "op": row.get("op"),
+            "hypothesis_id": row.get("hypothesis_id"),
+            "attempt_id": row.get("attempt_id"),
+            "ref": row.get("ref"),
+            "id": row.get("id"),
+            "accepted": True,
+            "source": "planner_closer",
+        })
+    return changes

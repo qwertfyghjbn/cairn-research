@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS facts (
     id TEXT NOT NULL,
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     description TEXT NOT NULL,
+    verification TEXT,
+    claim TEXT,
+    evidence TEXT,
+    promotion_rejected TEXT,
     PRIMARY KEY (id, project_id)
 );
 
@@ -46,6 +50,7 @@ CREATE TABLE IF NOT EXISTS intents (
     last_heartbeat_at TEXT,
     created_at TEXT NOT NULL,
     concluded_at TEXT,
+    source_next TEXT,
     PRIMARY KEY (id, project_id)
 );
 
@@ -91,6 +96,33 @@ def configure(path: Path) -> None:
     with get_conn() as conn:
         conn.executescript(SCHEMA)
         _ensure_project_columns(conn)
+        _ensure_fact_columns(conn)
+        _ensure_intent_columns(conn)
+
+
+def _ensure_fact_columns(conn: sqlite3.Connection) -> None:
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(facts)")}
+    for name in ("verification", "claim", "evidence", "promotion_rejected"):
+        if name not in columns:
+            conn.execute(f"ALTER TABLE facts ADD COLUMN {name} TEXT")
+
+
+def _ensure_intent_columns(conn: sqlite3.Connection) -> None:
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(intents)")}
+    additions = {
+        "superseded_at": "TEXT",
+        "superseded_reason": "TEXT",
+        "supersede_requested_at": "TEXT",
+        "supersede_requested_reason": "TEXT",
+        "supersede_requested_revision": "INTEGER",
+        "review_ledger_revision": "INTEGER",
+        "review_advice": "TEXT",
+        "review_note": "TEXT",
+        "source_next": "TEXT",
+    }
+    for name, kind in additions.items():
+        if name not in columns:
+            conn.execute(f"ALTER TABLE intents ADD COLUMN {name} {kind}")
 
 
 def _ensure_project_columns(conn: sqlite3.Connection) -> None:

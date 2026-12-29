@@ -91,6 +91,14 @@ def injected_outcome(result: ProcessResult) -> str | None:
     return "failed:injected_session_failure"
 
 
+def claim_unfired_kill(config) -> bool:
+    """第 K 个工具边界已经数到、但这刀还没砍时占住闸门。未到 K 时允许交卷。"""
+    recovery = config.runtime.recovery
+    if recovery is None or recovery.tools_seen() < recovery.planned_index():
+        return False
+    return recovery.gate().claim()
+
+
 def run_worker_process(
     container_manager: ContainerManager,
     container_name: str,
@@ -202,6 +210,40 @@ def write_conclude_result(
     ).status
 
 
+def _already_concluded_fact(client, project_id: str, intent_id: str) -> str | None:
+    """409/403 后确认 Intent 是否已经由前一次请求提交完成。"""
+    get_project = getattr(client, "get_project", None)
+    if not callable(get_project):
+        return None
+    try:
+        project = get_project(project_id)
+    except Exception:
+        LOG.debug("conclude idempotency lookup failed project=%s intent=%s", project_id, intent_id, exc_info=True)
+        return None
+    for intent in getattr(project, "intents", []) or []:
+        if getattr(intent, "id", None) != intent_id:
+            continue
+        fact_id = getattr(intent, "to", None)
+        if not (isinstance(fact_id, str) and fact_id and getattr(intent, "concluded_at", None)):
+            return None
+        # 不能只信 Intent.to：必须是当前 project 的 facts 表里真实存在的 Fact。
+        fact = next(
+            (row for row in (getattr(project, "facts", []) or [])
+             if getattr(row, "id", None) == fact_id),
+            None,
+        )
+        if fact is None:
+            LOG.warning(
+                "conclude idempotency rejected: intent=%s references missing fact=%s project=%s",
+                intent_id,
+                fact_id,
+                project_id,
+            )
+            return None
+        return fact_id
+    return None
+
+
 def write_conclude_result_with_fact_id(
     client: CairnClient,
     project_id: str,
@@ -242,6 +284,21 @@ def write_conclude_result_with_fact_id(
                 total_ms,
             )
         return ConcludeWriteResult(status="success", fact_id=fact_id)
+    if response.status_code in (403, 409):
+        # 前一次请求可能已经提交成功，只是响应丢失/重复发送。服务端按 Intent
+        # 的 to_fact_id 拒绝第二次 conclude；这里读取已存在的 Fact，按幂等成功
+        # 返回，避免“Fact 已写、任务却失败”的假失败。
+        fact_id = _already_concluded_fact(client, project_id, intent_id)
+        if fact_id is not None:
+            LOG.info(
+                "conclude already committed project=%s intent=%s worker=%s fact=%s status=%s",
+                project_id,
+                intent_id,
+                worker_name,
+                fact_id,
+                response.status_code,
+            )
+            return ConcludeWriteResult(status="success", fact_id=fact_id)
     if response.status_code == 403:
         LOG.info(
             "project became inactive during conclude project=%s intent=%s worker=%s",

@@ -15,6 +15,7 @@ class RunningTask:
     fact_count: int | None = None
     hint_count: int | None = None
     open_intent_count: int | None = None
+    review_report: dict | None = None
 
 
 @dataclass(slots=True)

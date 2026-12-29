@@ -4,6 +4,7 @@ from datetime import datetime
 import yaml
 
 from cairn.server.db import get_conn
+from cairn.server.models import public_commit_state
 from cairn.server.services import expire_reason_leases, expire_workers, get_project_or_404
 
 router = APIRouter(tags=["export"])
@@ -25,7 +26,9 @@ def _load_project_data(conn, project_id: str):
     proj = get_project_or_404(conn, project_id)
 
     facts = conn.execute(
-        "SELECT id, description FROM facts WHERE project_id = ?", (project_id,)
+        """SELECT id, description, verification, claim, evidence, promotion_rejected
+           FROM facts WHERE project_id = ?""",
+        (project_id,),
     ).fetchall()
     hints = conn.execute(
         "SELECT content, creator, created_at FROM hints WHERE project_id = ? ORDER BY created_at",
@@ -45,6 +48,19 @@ def _load_project_data(conn, project_id: str):
         sources_by_intent[i["id"]] = [r["fact_id"] for r in rows]
 
     return proj, facts, hints, intents, sources_by_intent
+
+
+def _fact_export_entry(row) -> dict:
+    entry = {"id": row["id"], "description": row["description"]}
+    entry.update(
+        public_commit_state(
+            row["verification"],
+            row["claim"],
+            row["evidence"],
+            row["promotion_rejected"],
+        )
+    )
+    return entry
 
 
 def _export_yaml(conn, project_id: str) -> str:
@@ -77,7 +93,7 @@ def _export_yaml(conn, project_id: str) -> str:
             for h in hints
         ]
 
-    data["facts"] = [{"id": f["id"], "description": f["description"]} for f in facts]
+    data["facts"] = [_fact_export_entry(f) for f in facts]
 
     intent_list = []
     for i in intents:
@@ -87,6 +103,7 @@ def _export_yaml(conn, project_id: str) -> str:
             "description": i["description"],
             "creator": i["creator"],
             "worker": i["worker"],
+            "source_next": i["source_next"],
             "created_at": format_export_timestamp(i["created_at"]),
             "concluded_at": format_export_timestamp(i["concluded_at"]),
         }

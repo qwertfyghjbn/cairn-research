@@ -16,14 +16,6 @@ COMPLETE_FLAG_SHA256 = "16de31e68480b1e342b5df71050aedab4a1bdc27c7d5b59f533b4f7f
 FLAG_RE = re.compile(r"HTB\{[^}]+\}")
 
 
-class Clock:
-    def __init__(self, now: float = 0.0):
-        self.now = now
-
-    def __call__(self) -> float:
-        return self.now
-
-
 def _load_fixture() -> tuple[dict, list[dict], bytes]:
     payload = (FIXTURE / "messages.jsonl").read_bytes()
     manifest = json.loads((FIXTURE / "manifest.json").read_text(encoding="utf-8"))
@@ -55,12 +47,21 @@ def _event(row: dict) -> dict:
     return {"type": "message_end", "message": message}
 
 
+def _flag_tool_index(events: list[dict], flag: str) -> int:
+    count = 0
+    for event in events:
+        if event.get("type") != "tool_execution_end":
+            continue
+        count += 1
+        if flag in json.dumps(event, ensure_ascii=False):
+            return count
+    raise AssertionError("fixture 里没有含完整 flag 的 tool_execution_end")
+
+
 def _replay(arm: str, journal: JournalFile, events: list[dict], flag: str, session_id: str):
-    clock = Clock(0)
     watch = RecoveryWatch(
         arm=arm,
-        kill_at=10,
-        clock=clock,
+        planned_k=_flag_tool_index(events, flag),
         gate=KillGate(),
         journal=journal,
         commit_fact=lambda description: description,
@@ -68,10 +69,7 @@ def _replay(arm: str, journal: JournalFile, events: list[dict], flag: str, sessi
     assert watch.feed_text(json.dumps({"type": "session", "id": session_id}) + "\n") is False
     killed_index = None
     for index, event in enumerate(events):
-        rendered = json.dumps(event, ensure_ascii=False)
-        if event.get("type") == "tool_execution_end" and flag in rendered and clock.now < watch.kill_at:
-            clock.now = watch.kill_at
-        killed = watch.feed_text(rendered + "\n")
+        killed = watch.feed_text(json.dumps(event, ensure_ascii=False) + "\n")
         if killed and killed_index is None:
             killed_index = index
     return watch, killed_index
@@ -118,7 +116,9 @@ def test_s43_replay_journal_contains_the_flag_only_for_journal_arms(tmp_path):
         turns[arm] = None if watch.failure is None else watch.failure["turn_index"]
         assert watch.failure is not None
         assert watch.failure["type"] == "injected_session_failure"
-        assert watch.failure["session_id"] == manifest["session_id"]
+        assert watch.failure["victim_session"] == manifest["session_id"]
+        assert watch.failure["exactly_once"] is True
+        assert watch.failure["actual_K"] == watch.failure["planned_K"]
         assert watch.fact_ids == []
         stored = journal.path.read_bytes() if journal.path.is_file() else b""
         if arm in {"a1", "a3"}:

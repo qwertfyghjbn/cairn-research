@@ -6,8 +6,8 @@
   "max_runs": 12,
   "model": "deepseek-flash-round3",
   "observed_evidence": {
-    "path": "smoke-results/20261004-round3-boundary/observed-03/acceptance.json",
-    "sha256": "bf57f0cc9b7158cb7f8cf5ef11c2fea270469886c4af44b04e86fc3babd9c08e"
+    "path": "smoke-results/20261015-c54-writeback/acceptance.json",
+    "sha256": "95514b46241355d5806f71d5567675b896bc7c6d7c61714009520f579923f202"
   },
   "official_docs": {
     "path": "smoke-results/20261004-round1-readiness/official-docs-01/index.json",

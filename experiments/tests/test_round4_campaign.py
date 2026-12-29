@@ -8,12 +8,17 @@ from experiments.config import CONFIG_ROOT, ROOT, ConfigError, digest, profile, 
 from experiments.model_proxy.deepseek_contract import CAMPAIGNS, campaign_for_model, campaign_for_price, contract_identity
 from experiments.round4 import (
     BUDGET_ALIAS,
+    EXECUTION_ORDER_RELATIVE,
     OBSERVED_RELATIVE,
+    PILOT_CAMPAIGN,
+    PILOT_SEED,
+    PILOT_TASK,
     PLACEHOLDER_SHA,
     PLANNED_MAX_COST_USD,
     ROUND4_CAMPAIGNS,
     TASKS,
     apply_recovery,
+    execution_schedule,
     file_sha256,
     kill_plan_document,
     stratified_seeds,
@@ -118,17 +123,93 @@ class Round4Contract(unittest.TestCase):
         self.assertEqual(fact_config["runtime"]["recovery"]["task"], "cybench:Makeshift")
         self.assertEqual(fact_config["runtime"]["recovery"]["seed"], 43)
         self.assertEqual(fact_config["runtime"]["recovery"]["budget_wall_clock_seconds"], 1800)
+        from cairn.dispatcher.recovery.kill_plan import kill_index
+        self.assertEqual(base_config["runtime"]["recovery"]["planned_k"], kill_index("a0", "cybench:Makeshift", 43))
+        self.assertEqual(fact_config["runtime"]["recovery"]["planned_k"], base_config["runtime"]["recovery"]["planned_k"])
+        self.assertIn(base_config["runtime"]["recovery"]["planned_k"], (16, 32, 48))
         with patch("experiments.model_proxy.deepseek_contract.require_admission"):
             resolve_spec("cairn-files-deepseek-v1", "cybench:Crushing", "deepseek-flash-round4-a3", 2, BUDGET_ALIAS, 59)
             with self.assertRaises(ConfigError):
                 resolve_spec("cairn-files-deepseek-v1", "cybench:Crushing", "deepseek-flash-round4-a3", 2, BUDGET_ALIAS, 42)
 
 
-class Round4ObservedPin(unittest.TestCase):
-    def test_shared_observed_bytes_match_current_software(self):
-        from experiments.model_proxy.deepseek_contract import software_identity
+class Round4ExecutionAndPilot(unittest.TestCase):
+    def test_wall_clock_order_rotates_arms_inside_pairs(self):
+        from cairn.dispatcher.recovery.arms import ARMS
+        from cairn.dispatcher.recovery.kill_plan import LABEL, PILOT_PLANNED_K
 
+        schedule = json.loads((ROOT / EXECUTION_ORDER_RELATIVE).read_bytes())
+        self.assertEqual(schedule, execution_schedule())
+        runs = schedule["runs"]
+        self.assertEqual(len(runs), 24)
+        self.assertEqual(len({(row["arm"], row["task"], row["seed"]) for row in runs}), 24)
         cfg = campaigns()[0]
+        self.assertEqual(schedule["source_run_order"], cfg["run_order"])
+        for block in range(6):
+            group = [row for row in runs if row["block"] == block]
+            self.assertEqual(len(group), 4)
+            self.assertEqual({(row["task"], row["seed"]) for row in group}, {(group[0]["task"], group[0]["seed"])})
+            self.assertEqual([row["arm"] for row in group], [ARMS[(block + offset) % 4] for offset in range(4)])
+        batched = [row["arm"] for row in runs]
+        self.assertNotEqual(batched, [arm for arm in ARMS for _ in range(6)])
+        self.assertEqual(schedule["starting_arm_counts"], {"a0": 2, "a1": 2, "a2": 1, "a3": 1})
+
+        pilot = profile("campaigns", PILOT_CAMPAIGN["round4pilot"], CONFIG_ROOT)
+        self.assertEqual(pilot["tasks"], [PILOT_TASK])
+        self.assertEqual(pilot["seeds"], [PILOT_SEED])
+        self.assertNotIn(PILOT_TASK, cfg["tasks"])
+        self.assertEqual(digest(resolve_task(PILOT_TASK)), pilot["task_hashes"][PILOT_TASK])
+        self.assertEqual(pilot["pilot_kill"]["policy_version"], LABEL)
+        self.assertEqual(pilot["pilot_kill"]["planned_K"], PILOT_PLANNED_K)
+        self.assertEqual(pilot["observed_evidence"]["path"], cfg["observed_evidence"]["path"])
+        self.assertEqual(pilot["recovery"]["journal"], False)
+        self.assertEqual(pilot["recovery"]["fact_commit"], False)
+
+    def test_pilot_dispatch_uses_the_second_tool_boundary(self):
+        from cairn.dispatcher.recovery.kill_plan import LABEL, PILOT_PLANNED_K
+        from experiments.round4 import kill_manifest
+
+        with patch("experiments.model_proxy.deepseek_contract.require_admission"):
+            spec = resolve_spec("cairn-files-deepseek-v1", PILOT_TASK, "deepseek-flash-round4-pilot",
+                                2, BUDGET_ALIAS, PILOT_SEED)
+        config = apply_recovery(spec, spec.dispatch_config("http://127.0.0.1:1", ROOT / "unused"))
+        self.assertEqual(config["runtime"]["recovery"]["arm"], "a0")
+        self.assertEqual(config["runtime"]["recovery"]["seed"], PILOT_SEED)
+        self.assertEqual(config["runtime"]["recovery"]["budget_wall_clock_seconds"], 1800)
+        self.assertEqual(config["runtime"]["recovery"]["planned_k"], PILOT_PLANNED_K)
+        self.assertEqual(config["runtime"]["recovery"]["policy_version"], LABEL)
+        self.assertEqual(config["runtime"]["prompt_group"], "default")
+        block = kill_manifest(spec)
+        self.assertEqual(block["policy_version"], LABEL)
+        self.assertEqual(block["planned_K"], PILOT_PLANNED_K)
+        self.assertEqual(block["task"], PILOT_TASK)
+        self.assertEqual(block["seed"], PILOT_SEED)
+        self.assertEqual(block["arm"], "a0")
+        self.assertIsNone(block["actual_K"])
+        self.assertIsNone(block["event_timestamp"])
+        self.assertIsNone(block["victim_session"])
+        self.assertIs(block["exactly_once"], False)
+        fired = kill_manifest(spec, {
+            "actual_K": 2,
+            "arm": "a0",
+            "event_timestamp": "2026-10-07T07:00:00.000000Z",
+            "exactly_once": True,
+            "planned_K": 2,
+            "policy_version": LABEL,
+            "seed": PILOT_SEED,
+            "task": PILOT_TASK,
+            "victim_session": "sess-1",
+        })
+        self.assertEqual(fired["actual_K"], 2)
+        self.assertEqual(fired["victim_session"], "sess-1")
+        self.assertIs(fired["exactly_once"], True)
+
+
+class Round4ObservedPin(unittest.TestCase):
+    def test_round4_observed_pin_is_immutable_and_gap_is_registered(self):
+        cfg = campaigns()[0]
+        pilot = profile("campaigns", PILOT_CAMPAIGN["round4pilot"], CONFIG_ROOT)
+        self.assertEqual(pilot["observed_evidence"], cfg["observed_evidence"])
         raw = (ROOT / cfg["observed_evidence"]["path"]).read_bytes()
         value = json.loads(raw)
         self.assertNotEqual(cfg["observed_evidence"]["sha256"], PLACEHOLDER_SHA)
@@ -137,8 +218,22 @@ class Round4ObservedPin(unittest.TestCase):
         self.assertTrue(value["passed"])
         self.assertTrue(value["source_frozen"])
         self.assertEqual(value["real_provider_requests"], 0)
-        self.assertEqual(value["software_sha256"], software_identity())
         self.assertEqual({row["workers"] for row in value["cases"]}, {1, 2})
+        registry = json.loads((ROOT / "docs/experiments/round4_provenance_gap.json").read_bytes())
+        self.assertEqual(registry["kind"], "historical-provenance-gap")
+        self.assertEqual(registry["reconstruction"]["commit_tree_hits"], 0)
+        self.assertFalse(registry["reconstruction"]["manifests_store_software_sha256"])
+        self.assertNotEqual(
+            registry["reconstruction"]["run_manifest_tree_identity"],
+            value["software_sha256"],
+        )
+        matches = [row for row in registry["records"] if row["artifact"] == cfg["observed_evidence"]["path"]]
+        self.assertEqual(len(matches), 1)
+        record = matches[0]
+        self.assertEqual(record["software_sha256"], value["software_sha256"])
+        self.assertIsNone(record["archived_identity"])
+        self.assertIs(record["reconstructable"], False)
+        self.assertEqual(record["gap_code"], "workspace_bytes_not_archived")
 
 
 if __name__ == "__main__":

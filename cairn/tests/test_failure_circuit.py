@@ -102,6 +102,10 @@ class TestFailurePolicyMatrix:
         assert family_of("client_disconnected") == "rare"
         assert family_of("provider_error") == "rare"
         assert family_of("contract_invalid") == "format"
+        assert family_of("output_truncated") == "no_retry"
+        assert family_of("provider_auth_failed") == "no_retry"
+        assert family_of("settlement_unavailable") == "no_retry"
+        assert family_of("settlement_failure") == "no_retry"
         assert family_of(None) == "generic"
         assert family_of("something_new") == "generic"
 
@@ -210,6 +214,7 @@ class TestSchedulerCircuitIntegration:
             {
                 "get_project": lambda _self, _p: project,
                 "heartbeat": lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("claim attempted")),
+                "update_project_status": lambda *_a, **_k: None,
             },
         )()
         assert loop._try_dispatch_project(_summary()) is False
@@ -264,6 +269,14 @@ class TestSchedulerCircuitIntegration:
         assert loop._try_dispatch_project(_summary()) is True
         assert chosen == ["i001"], "被熔断的 intent 不得被选中，其他 intent 正常派发"
 
+    def test_settlement_failure_blocks_same_phase_reclaim(self) -> None:
+        loop = _loop()
+        project = make_project(intents=[make_intent("i001")])
+        project.intents[0].worker = None
+        _reap(loop, "failed:settlement_failure", intent_id="i001", task_type="explore")
+        assert loop._claimable_explore_intents(project) == []
+        assert loop._circuit_blocked(("proj_001", "explore", "i001")) is not None
+
     def test_reason_circuit_blocks_reason_dispatch(self) -> None:
         loop = _loop()
         project = self._initial_project()
@@ -276,7 +289,14 @@ class TestSchedulerCircuitIntegration:
         loop._dispatch_reason = lambda *_a: (_ for _ in ()).throw(AssertionError("reason dispatch attempted"))
         # bootstrap_enabled=False → initial reason path。
         project.project.bootstrap_enabled = False
-        loop.client = type("Client", (), {"get_project": lambda _self, _p: project})()
+        loop.client = type(
+            "Client",
+            (),
+            {
+                "get_project": lambda _self, _p: project,
+                "update_project_status": lambda *_a, **_k: None,
+            },
+        )()
         assert loop._try_dispatch_project(_summary()) is False
 
     def test_budget_exhausted_still_hard_stops_project(self) -> None:
@@ -290,3 +310,91 @@ class TestSchedulerCircuitIntegration:
             "Client", (), {"get_project": lambda *_a: (_ for _ in ()).throw(AssertionError("polled after exhaustion"))}
         )()
         assert loop._try_dispatch_project(_summary()) is False
+
+    def test_permanent_stall_stops_when_nothing_can_resume(self) -> None:
+        """全部剩余任务永久熔断且没有活跃 Worker 时，把项目标为 stopped。"""
+        from cairn.dispatcher.models import RunningTask
+
+        loop = _loop()
+        project = make_project(intents=[])
+        for _ in range(4):
+            _reap(loop, "failed", intent_id=None, task_type="reason")
+        stopped: list[str] = []
+        loop.container_manager = type(
+            "Containers", (), {"container_name": lambda _self, project_id: project_id}
+        )()
+        loop._dispatch_reason = lambda *_a: (_ for _ in ()).throw(AssertionError("reason dispatch attempted"))
+        loop.client = type(
+            "Client",
+            (),
+            {
+                "get_project": lambda _self, _p: project,
+                "update_project_status": lambda _self, _project_id, status: stopped.append(status),
+            },
+        )()
+        loop.futures[object()] = RunningTask("proj_001", "reason", "pi-002", None, intent_id=None)
+        assert loop._try_dispatch_project(_summary()) is False
+        assert stopped == [], "仍有 Worker 在执行时不得结束"
+        loop.futures.clear()
+        assert loop._try_dispatch_project(_summary()) is False
+        assert stopped == ["stopped"]
+
+    def test_reason_circuit_still_dispatches_other_explore(self) -> None:
+        """reason 已永久熔断时，其他尚未熔断的 explore 继续执行，项目不结束。"""
+        from cairn.dispatcher.models import ReasonCheckpoint
+
+        loop = _loop()
+        project = make_project(intents=[make_intent("i001")])
+        project.intents[0].worker = None
+        for _ in range(4):
+            _reap(loop, "failed", intent_id=None, task_type="reason")
+        loop.reason_checkpoints["proj_001"] = ReasonCheckpoint(
+            fact_count=2, hint_count=1, open_intent_count=1,
+        )
+        stopped: list[str] = []
+        chosen: list[str] = []
+        loop.container_manager = type(
+            "Containers", (), {"container_name": lambda _self, project_id: project_id}
+        )()
+        loop._dispatch_reason = lambda *_a: (_ for _ in ()).throw(AssertionError("reason dispatch attempted"))
+        loop._dispatch_explore = lambda _project, _graph, intent: chosen.append(intent.id) or True
+        loop.client = type(
+            "Client",
+            (),
+            {
+                "get_project": lambda _self, _p: project,
+                "export_project": lambda _self, _p: "yaml",
+                "update_project_status": lambda _self, _project_id, status: stopped.append(status),
+            },
+        )()
+        assert loop._try_dispatch_project(_summary()) is True
+        assert chosen == ["i001"]
+        assert stopped == []
+
+    def test_backoff_keeps_the_project_waiting(self) -> None:
+        """未达熔断上限、仍在退避窗口内时继续等待，退避结束后恢复派发。"""
+        loop = _loop()
+        project = make_project(intents=[])
+        _reap(loop, "failed", intent_id=None, task_type="reason")
+        stopped: list[str] = []
+        dispatched: list[str] = []
+        loop.container_manager = type(
+            "Containers", (), {"container_name": lambda _self, project_id: project_id}
+        )()
+        loop._dispatch_reason = lambda _project, _graph, trigger: dispatched.append(trigger) or True
+        loop.client = type(
+            "Client",
+            (),
+            {
+                "get_project": lambda _self, _p: project,
+                "export_project": lambda _self, _p: "yaml",
+                "update_project_status": lambda _self, _project_id, status: stopped.append(status),
+            },
+        )()
+        assert loop._try_dispatch_project(_summary()) is False
+        assert dispatched == []
+        assert stopped == []
+        loop.failure_policy.clock.now += 2.1
+        assert loop._try_dispatch_project(_summary()) is True
+        assert dispatched == ["initial"]
+        assert stopped == []

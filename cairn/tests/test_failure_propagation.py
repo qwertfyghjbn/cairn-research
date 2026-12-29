@@ -25,11 +25,13 @@ from cairn.dispatcher.workers.failures import (
     FAILURE_CLASS_BUDGET_EXHAUSTED,
     FAILURE_CLASS_CLIENT_DISCONNECTED,
     FAILURE_CLASS_NO_MODEL_OUTPUT,
+    FAILURE_CLASS_PROVIDER_AUTH,
     FAILURE_CLASS_PROVIDER_ERROR,
     FAILURE_CLASS_UPSTREAM_TIMEOUT,
     ModelOutputError,
     classify_upstream_error,
 )
+from cairn.dispatcher.scheduler.failure_policy import family_of
 from cairn.dispatcher.runtime.cancellation import TaskCancellation
 from cairn.dispatcher.runtime.process import ProcessResult
 
@@ -46,6 +48,40 @@ from conftest import (
 
 def _lease_factory(lease: FakeLease):
     return lambda *_args, **_kwargs: lease
+
+
+def test_pi_driver_detects_length_stop_reason() -> None:
+    driver = PiDriver()
+    truncated = json.dumps({
+        "type": "turn_end",
+        "message": {
+            "role": "assistant",
+            "stopReason": "length",
+            "content": [{"type": "text", "text": "partial output"}],
+        },
+    })
+    complete = json.dumps({
+        "type": "turn_end",
+        "message": {
+            "role": "assistant",
+            "stopReason": "stop",
+            "content": [{"type": "text", "text": '{"accepted": true}'}],
+        },
+    })
+    assert driver.output_truncated(truncated, "") is True
+    assert driver.extract_response_text(truncated, "") == "partial output"
+    assert driver.output_truncated(complete, "") is False
+
+
+@pytest.mark.parametrize("name", ["pps_i021", "palo_truncated"])
+def test_archived_conclude_truncation_is_detected(name) -> None:
+    from pathlib import Path
+
+    path = Path(__file__).parent / "fixtures" / "conclude_archive" / f"{name}.jsonl"
+    text = path.read_text(encoding="utf-8")
+    assert PiDriver().output_truncated(text, "") is True
+    with pytest.raises(ValueError, match="no JSON object found"):
+        parse_json_output(text)
 
 
 class PiLikeDriver(FakeDriver):
@@ -148,6 +184,18 @@ class TestClassifyUpstreamError:
         assert classify_upstream_error("request timed out") == FAILURE_CLASS_UPSTREAM_TIMEOUT
         assert classify_upstream_error("ETIMEDOUT waiting for headers") == FAILURE_CLASS_UPSTREAM_TIMEOUT
 
+    def test_provider_auth_failure_is_not_retried(self) -> None:
+        assert classify_upstream_error("401 Unauthorized") == FAILURE_CLASS_PROVIDER_AUTH
+        assert classify_upstream_error("403 invalid api key") == FAILURE_CLASS_PROVIDER_AUTH
+        assert family_of(FAILURE_CLASS_PROVIDER_AUTH) == "no_retry"
+        stdout = json.dumps({
+            "type": "turn_end",
+            "message": _error_assistant("401 Unauthorized"),
+        })
+        with pytest.raises(ModelOutputError) as exc:
+            PiDriver().extract_response_text(stdout, "")
+        assert exc.value.failure_class == FAILURE_CLASS_PROVIDER_AUTH
+
     def test_disconnect_markers(self) -> None:
         assert classify_upstream_error("connection closed without response") == FAILURE_CLASS_CLIENT_DISCONNECTED
         assert classify_upstream_error("ECONNRESET") == FAILURE_CLASS_CLIENT_DISCONNECTED
@@ -190,6 +238,18 @@ class TestPiDriverTypedFailures:
         with pytest.raises(ModelOutputError) as excinfo:
             PiDriver().extract_response_text(_pi_transcript(assistant=_text_assistant("   \n ")), "")
         assert excinfo.value.failure_class == FAILURE_CLASS_NO_MODEL_OUTPUT
+
+    def test_tool_call_with_text_is_not_a_model_failure(self) -> None:
+        assistant = {
+            "role": "assistant",
+            "content": [
+                {"type": "toolCall", "name": "bash", "arguments": {"command": "ls"}},
+                {"type": "text", "text": '{"accepted":true,"data":{"intents":[]}}'},
+            ],
+            "stopReason": "stop",
+        }
+        text = PiDriver().extract_response_text(_pi_transcript(assistant=assistant), "")
+        assert text == '{"accepted":true,"data":{"intents":[]}}'
 
     def test_real_text_is_returned_without_transcript_fallback(self) -> None:
         stdout = _pi_transcript(assistant=_text_assistant('{"accepted":true,"data":{"fact":{"description":"x"}}}'))

@@ -6,6 +6,7 @@ import pytest
 
 from cairn.dispatcher.contracts import (
     parse_json_output,
+    validate_bootstrap_execute_payload,
     validate_explore_payload,
     validate_reason_payload,
 )
@@ -37,6 +38,48 @@ def test_reason_payload_limits_number_of_intents() -> None:
 
     assert kind == "intents"
     assert intents == [{"from": ["f001"], "description": "one"}]
+
+
+def test_reason_payload_accepts_optional_source_next() -> None:
+    kind, intents = validate_reason_payload(
+        {
+            "accepted": True,
+            "data": {
+                "intents": [
+                    {"from": ["f001"], "description": "follow next", "source_next": "s:h1/next@2"},
+                    {"from": ["f001"], "description": "new hypothesis"},
+                ]
+            },
+        },
+        open_intents_empty=True,
+        max_intents=3,
+    )
+
+    assert kind == "intents"
+    assert intents[0]["source_next"] == "s:h1/next@2"
+    assert "source_next" not in intents[1]
+
+
+def test_reason_payload_rejects_malformed_source_next() -> None:
+    with pytest.raises(ValueError, match="source_next"):
+        validate_reason_payload(
+            {
+                "accepted": True,
+                "data": {"intents": [{"from": ["f001"], "description": "x", "source_next": "h1"}]},
+            },
+            open_intents_empty=True,
+            max_intents=3,
+        )
+
+    with pytest.raises(ValueError, match="source_next"):
+        validate_reason_payload(
+            {
+                "accepted": True,
+                "data": {"intents": [{"from": ["f001"], "description": "x", "source_next": ""}]},
+            },
+            open_intents_empty=True,
+            max_intents=3,
+        )
 
 
 def test_reason_payload_requires_intent_when_none_are_open() -> None:
@@ -93,4 +136,41 @@ def test_close_stream_closes_response_even_when_stream_close_fails() -> None:
     ManagedProcess._close_stream(stream)
 
     assert stream._response.closed
+
+
+_SIDECAR = '{"fact_commit":{"description":"..."}}'
+_COMPLETIONS = {
+    "bootstrap": '{"accepted": true, "data": {"fact": {"description": "..."}, "complete": {"description": "..."}}}',
+    "explore": '{"accepted": true, "data": {"description": "..."}}',
+    "reason": '{"accepted": true, "data": {"complete": {"from": ["f001"], "description": "..."}}}',
+}
+
+
+def _stage_judgment(stage: str, text: str):
+    payload = parse_json_output(text)
+    if stage == "bootstrap":
+        return validate_bootstrap_execute_payload(payload)
+    if stage == "explore":
+        return validate_explore_payload(payload)
+    return validate_reason_payload(payload, open_intents_empty=False, max_intents=3)
+
+
+def test_fact_commit_before_completion_json_matches_completion_only() -> None:
+    for stage, completion in _COMPLETIONS.items():
+        assert _stage_judgment(stage, _SIDECAR + "\n" + completion) == _stage_judgment(stage, completion)
+
+
+def test_completion_json_before_fact_commit_keeps_the_previous_shape() -> None:
+    for stage, completion in _COMPLETIONS.items():
+        assert _stage_judgment(stage, completion + "\n" + _SIDECAR) == _stage_judgment(stage, completion)
+
+
+def test_fact_commit_only_is_not_a_completion() -> None:
+    with pytest.raises(ValueError, match="no JSON object found in output") as sidecar:
+        parse_json_output(_SIDECAR)
+    assert type(sidecar.value) is ValueError
+    with pytest.raises(ValueError, match="no JSON object found in output") as missing:
+        parse_json_output("no json here at all")
+    assert type(missing.value) is ValueError
+    assert str(sidecar.value) == str(missing.value)
 

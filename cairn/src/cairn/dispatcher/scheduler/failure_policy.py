@@ -25,6 +25,10 @@ NO_RETRY_CLASSES = frozenset(
     {
         "budget_exhausted",  # 预留制下永久预算耗尽（stage-2 语义）
         "price_contract_expired",  # 冻结价格/合同过期，属不可恢复配置错误
+        "provider_auth_failed",  # 凭据失败，重试只会重复 401/403
+        "settlement_unavailable",  # 没有可恢复 session/容器，不是模型合同错误
+        "settlement_failure",  # 已用尽一次结算重试，保留证据交给下一阶段
+        "output_truncated",  # 已由同 session 结算重试处理，不再重跑 Explore
     }
 )
 
@@ -38,9 +42,8 @@ RARE_RETRY_CLASSES = frozenset(
     }
 )
 
-# 格式失败：确有模型文本但违反 schema。注意当前架构下 intent 级重派会从头
-# 重跑 bootstrap 工作，无法只重试 conclude——这一限制记录在
-# docs/experiments/FAILURE_PROPAGATION_AND_RETRY_HARDENING.md。
+# 格式失败：确有模型文本但违反 schema。输出截断已由同 session 的结算重试处理，
+# 不再进入完整 Explore 重跑。
 FORMAT_RETRY_CLASSES = frozenset({"contract_invalid"})
 
 DEFAULT_RETRY_LIMITS = {

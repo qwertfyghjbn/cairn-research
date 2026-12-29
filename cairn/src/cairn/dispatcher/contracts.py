@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
-from cairn.dispatcher.output_parser import extract_json_object
+from cairn.dispatcher.output_parser import iter_json_objects
 from cairn.dispatcher.workers.failures import FAILURE_CLASS_CONTRACT_INVALID
+
+# 台账里的 Next 引用：<hypothesisId>/next@<N>。
+_SOURCE_NEXT_RE = re.compile(r"^\S+/next@[0-9]+$")
 
 
 class ContractViolation(ValueError):
@@ -24,8 +28,46 @@ def _describe_shape(payload: dict[str, Any]) -> str:
     return "{" + ", ".join(sorted(payload)) + "}" if isinstance(payload, dict) else repr(payload)
 
 
+def _is_skipped_sidecar(payload: dict[str, Any]) -> bool:
+    """旁路对象不是阶段 completion。
+
+    ``fact_commit`` 是 recovery 的中途事实。``update_id`` + ``ops`` 是 Ledger
+    更新。两者都可以和正式 completion 出现在同一段模型文本里；单独出现时
+    与找不到 JSON 一样，不能当成 fact/intent。
+    """
+    if set(payload) == {"fact_commit"}:
+        return True
+    keys = set(payload)
+    if {"evidence_assessment", "disposition", "intent_id"} <= keys and "accepted" not in keys and "data" not in keys:
+        return True
+    return "update_id" in keys and "ops" in keys and "accepted" not in keys and "data" not in keys
+
+
 def parse_json_output(stdout: str) -> dict[str, Any]:
-    return extract_json_object(stdout)
+    """阶段完成对象。旁路对象和普通 JSON 示例跳过后看最后一个阶段形状。
+
+    模型可能先给示例 JSON，再给真正的 completion；取最后一个带
+    ``accepted``/``data`` 的对象；没有 wrapper 时取最后一个裸阶段对象。
+    """
+    candidates = [
+        payload for payload in iter_json_objects(stdout)
+        if not _is_skipped_sidecar(payload) and _looks_like_stage(payload)
+    ]
+    if not candidates:
+        raise ValueError("no JSON object found in output")
+    for payload in reversed(candidates):
+        if "accepted" in payload or "data" in payload:
+            return payload
+    return candidates[-1]
+
+
+def _looks_like_stage(payload: dict[str, Any]) -> bool:
+    keys = set(payload)
+    if "accepted" in keys or "data" in keys:
+        return True
+    if keys == {"description"}:
+        return True
+    return any(key in keys for key in ("fact", "complete", "intents", "intent"))
 
 
 def _unwrap_wrapped_payload(payload: dict[str, Any]) -> tuple[bool | None, dict[str, Any] | None]:
@@ -114,6 +156,15 @@ def validate_reason_payload(
         for i, intent in enumerate(intents):
             if not isinstance(intent, dict) or "from" not in intent or "description" not in intent:
                 raise _violation(f"invalid intent at index {i}")
+            source_next = intent.get("source_next")
+            if source_next is not None:
+                if not isinstance(source_next, str) or not source_next.strip():
+                    raise _violation(f"source_next at index {i} must be a non-empty string")
+                if _SOURCE_NEXT_RE.match(source_next.strip()) is None:
+                    raise _violation(
+                        f"source_next at index {i} must look like <hypothesisId>/next@<N>"
+                    )
+                intent["source_next"] = source_next.strip()
         if not intents and open_intents_empty:
             raise _violation("intents must not be empty when open_intents is empty")
         intents = intents[:max_intents]

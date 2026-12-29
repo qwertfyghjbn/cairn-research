@@ -9,6 +9,7 @@ from pydantic import TypeAdapter
 import requests
 from requests.adapters import HTTPAdapter
 
+from cairn.dispatcher.collaboration.phase import project_gate
 from cairn.server.models import Intent, ProjectDetail, ProjectSummary, Settings
 
 LOG = logging.getLogger(__name__)
@@ -73,10 +74,14 @@ class CairnClient:
         return response.text
 
     def heartbeat(self, project_id: str, intent_id: str, worker: str) -> ApiResult:
+        body: dict[str, Any] = {"worker": worker}
+        gate = project_gate(project_id)
+        if gate is not None:
+            body["phase_epoch"] = gate.epoch
         return self._request_json(
             "POST",
             f"/projects/{project_id}/intents/{intent_id}/heartbeat",
-            json={"worker": worker},
+            json=body,
         )
 
     def claim_reason(self, project_id: str, worker: str, trigger: str) -> ApiResult:
@@ -107,11 +112,47 @@ class CairnClient:
             json={"worker": worker},
         )
 
-    def commit_fact(self, project_id: str, creator: str, description: str) -> ApiResult:
+    def commit_fact(self, project_id: str, creator: str, description: str, *, state=None) -> ApiResult:
+        body = {"creator": creator, "description": description}
+        if state is not None:
+            body["verification"] = state.verification
+            body["claim"] = state.claim
+            if state.evidence is not None:
+                body["evidence"] = state.evidence
+            if state.promotion_rejected is not None:
+                body["promotion_rejected"] = state.promotion_rejected
         return self._request_json(
             "POST",
             f"/projects/{project_id}/facts",
-            json={"creator": creator, "description": description},
+            json=body,
+        )
+
+    def sync_review_ledger(
+        self, project_id: str, ledger_revision: int, drop_advice_ids: list[str] | None = None,
+    ) -> ApiResult:
+        body: dict = {"ledger_revision": ledger_revision}
+        if drop_advice_ids:
+            body["drop_advice_ids"] = list(drop_advice_ids)
+        return self._request_json(
+            "POST",
+            f"/projects/{project_id}/review-ledger",
+            json=body,
+        )
+
+    def supersede_intent(self, project_id: str, intent_id: str, reason: str, ledger_revision: int) -> ApiResult:
+        return self._request_json(
+            "POST",
+            f"/projects/{project_id}/intents/{intent_id}/supersede",
+            json={"reason": reason, "ledger_revision": ledger_revision},
+        )
+
+    def advise_intent(
+        self, project_id: str, intent_id: str, advice: str, note: str, ledger_revision: int,
+    ) -> ApiResult:
+        return self._request_json(
+            "POST",
+            f"/projects/{project_id}/intents/{intent_id}/advice",
+            json={"advice": advice, "note": note, "ledger_revision": ledger_revision},
         )
 
     def conclude(self, project_id: str, intent_id: str, worker: str, description: str) -> ApiResult:
@@ -128,11 +169,26 @@ class CairnClient:
             json={"from": from_ids, "description": description, "worker": worker},
         )
 
-    def create_intent(self, project_id: str, from_ids: list[str], description: str, creator: str) -> ApiResult:
+    def create_intent(
+        self, project_id: str, from_ids: list[str], description: str, creator: str,
+        source_next: str | None = None,
+    ) -> ApiResult:
+        body: dict[str, Any] = {
+            "from": from_ids, "description": description, "creator": creator, "worker": None,
+        }
+        if source_next:
+            body["source_next"] = source_next
         return self._request_json(
             "POST",
             f"/projects/{project_id}/intents",
-            json={"from": from_ids, "description": description, "creator": creator, "worker": None},
+            json=body,
+        )
+
+    def update_project_status(self, project_id: str, status: str) -> ApiResult:
+        return self._request_json(
+            "PUT",
+            f"/projects/{project_id}/status",
+            json={"status": status},
         )
 
     def _request_json(self, method: str, path: str, json: dict[str, Any]) -> ApiResult:

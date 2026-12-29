@@ -4,7 +4,7 @@ But note that you are not continuing the task here, and you do not need to wait 
 This is the conclude phase. It overrides any earlier instruction in the same session that told you to keep working, continue exploring, solve Goal, wait for command results, or perform more actions.
 
 # Output Requirements
-Return only one raw JSON object. Do not output anything else. The JSON must be valid, including proper escaping of quotation marks.
+Return only one raw JSON object. Do not output anything else (the optional ledger block permitted in the Hypothesis Ledger section below is the sole exception). The JSON must be valid, including proper escaping of quotation marks.
 
 When rejecting a task, return the following:
 ```json
@@ -25,7 +25,9 @@ Normal return example:
 - `description` should contain only the latest incremental facts discovered. Do not repeat information already present in the graph snapshot, and do not include redundant details that do not help advance Goal.
 
 # Hypothesis Ledger
-A shared hypothesis ledger for this task is injected below for context. This is the conclude phase: emit no ledger updates, do not run anything, and produce only the required JSON summary now.
+A shared hypothesis ledger for this task is injected below for context. This is the conclude phase: do not run anything, and produce the required JSON summary now.
+
+Ledger write-back at handoff: if this session completed concrete technical experiments (live tests, tool-driven probes, or code run against the task), you MUST register each materially distinct finished attempt — with `method`, terminal `status`, `result`, and `evidence` — by emitting one ledger fenced block in your final message, immediately before the JSON summary. The session has no ledger write tool; the fenced block is the only channel, it is ignored by the phase parser, and it never replaces the JSON summary. Register only experiments actually performed in this session, and only materially distinct ones: do not invent results and do not re-register an attempt already recorded in the ledger. If this session ran no concrete technical experiment, emit no ledger block.
 
 ```
 {hypothesis_ledger}

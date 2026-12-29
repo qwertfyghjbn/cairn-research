@@ -32,6 +32,8 @@ ATTEMPT_TRANSITIONS: dict[str, frozenset[str]] = {
     "INFEASIBLE": frozenset(),
     "SUCCESS": frozenset(),
 }
+# 已完成的 attempt 可以一次性登记，不必先写入 UNTRIED/RUNNING。
+# 终态之间仍然没有迁移边，因此不能覆盖已有结果。
 
 # 判定态：进入需要对应证据（冻结核心规则）；脱离（重开）需要引用任意证据。
 JUDGMENT_STATES = frozenset({"SUPPORTED", "REFUTED"})

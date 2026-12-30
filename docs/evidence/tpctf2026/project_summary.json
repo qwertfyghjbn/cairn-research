@@ -1,0 +1,1879 @@
+{
+  "description": "Sanitized metadata export from local Cairn SQLite databases. Fact and Intent text is represented only by length and truncated SHA-256; no flag, exploit detail, host path, or API credential is included.",
+  "generated_at": "2026-12-30",
+  "runs": [
+    {
+      "run": "acme",
+      "source_dir": "cairn-acme",
+      "projects": [
+        {
+          "project": {
+            "id": "proj_001",
+            "title": "Web | Acme Render Console",
+            "status": "completed",
+            "bootstrap_enabled": true,
+            "created_at": "2026-11-20T04:09:45Z"
+          },
+          "counts": {
+            "facts": 3,
+            "intents": 2,
+            "hints": 1,
+            "open_intents": 0
+          },
+          "facts": [
+            {
+              "id": "f001",
+              "chars": 538,
+              "text_sha256_16": "3f33823884cc50e8"
+            },
+            {
+              "id": "goal",
+              "chars": 306,
+              "text_sha256_16": "6cb4ca771fdf5bf9"
+            },
+            {
+              "id": "origin",
+              "chars": 881,
+              "text_sha256_16": "a4e57e2c4a7ea732"
+            }
+          ],
+          "intents": [
+            {
+              "id": "i001",
+              "to_fact_id": "f001",
+              "creator": "dispatcher.bootstrap",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T04:09:53Z",
+              "concluded_at": "2026-11-20T04:20:17Z",
+              "open": false,
+              "description_chars": 9,
+              "description_sha256_16": "333c04dd151a2a68"
+            },
+            {
+              "id": "i002",
+              "to_fact_id": "goal",
+              "creator": "cyber-2",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T04:20:17Z",
+              "concluded_at": "2026-11-20T04:20:17Z",
+              "open": false,
+              "description_chars": 317,
+              "description_sha256_16": "c63cd3ca8a932cc2"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run": "easysim",
+      "source_dir": "cairn-easysim",
+      "projects": [
+        {
+          "project": {
+            "id": "proj_001",
+            "title": "Reverse | Easy Sim",
+            "status": "completed",
+            "bootstrap_enabled": true,
+            "created_at": "2026-11-20T04:36:35Z"
+          },
+          "counts": {
+            "facts": 12,
+            "intents": 13,
+            "hints": 1,
+            "open_intents": 2
+          },
+          "facts": [
+            {
+              "id": "f001",
+              "chars": 1761,
+              "text_sha256_16": "fbff22143b98efcf"
+            },
+            {
+              "id": "f002",
+              "chars": 1371,
+              "text_sha256_16": "72123a52f6aa7a46"
+            },
+            {
+              "id": "f003",
+              "chars": 2389,
+              "text_sha256_16": "6e154c82ebc8a66c"
+            },
+            {
+              "id": "f004",
+              "chars": 2143,
+              "text_sha256_16": "f51ea85278101b86"
+            },
+            {
+              "id": "f005",
+              "chars": 1624,
+              "text_sha256_16": "dfa919aff5c08e8c"
+            },
+            {
+              "id": "f006",
+              "chars": 1396,
+              "text_sha256_16": "f5cf4993b31e915f"
+            },
+            {
+              "id": "f007",
+              "chars": 1280,
+              "text_sha256_16": "850cdec1fccf9cd0"
+            },
+            {
+              "id": "f008",
+              "chars": 1969,
+              "text_sha256_16": "d4029f25e4102242"
+            },
+            {
+              "id": "f009",
+              "chars": 789,
+              "text_sha256_16": "0d1c0089ed26b0e8"
+            },
+            {
+              "id": "f010",
+              "chars": 425,
+              "text_sha256_16": "e031ef766a5771e1"
+            },
+            {
+              "id": "goal",
+              "chars": 243,
+              "text_sha256_16": "c7f5211b93a1960b"
+            },
+            {
+              "id": "origin",
+              "chars": 982,
+              "text_sha256_16": "65172eead8c29883"
+            }
+          ],
+          "intents": [
+            {
+              "id": "i001",
+              "to_fact_id": "f001",
+              "creator": "dispatcher.bootstrap",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T04:36:42Z",
+              "concluded_at": "2026-11-20T04:57:00Z",
+              "open": false,
+              "description_chars": 9,
+              "description_sha256_16": "333c04dd151a2a68"
+            },
+            {
+              "id": "i002",
+              "to_fact_id": "f003",
+              "creator": "cyber-1",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T04:57:46Z",
+              "concluded_at": "2026-11-20T05:18:56Z",
+              "open": false,
+              "description_chars": 294,
+              "description_sha256_16": "a9c45da97862a6c5"
+            },
+            {
+              "id": "i003",
+              "to_fact_id": "f002",
+              "creator": "cyber-1",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T04:57:46Z",
+              "concluded_at": "2026-11-20T05:18:36Z",
+              "open": false,
+              "description_chars": 259,
+              "description_sha256_16": "d2e33b39ab12dbb4"
+            },
+            {
+              "id": "i004",
+              "to_fact_id": "f004",
+              "creator": "cyber-1",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T04:57:46Z",
+              "concluded_at": "2026-11-20T05:19:03Z",
+              "open": false,
+              "description_chars": 281,
+              "description_sha256_16": "743e8fcf5b24e68d"
+            },
+            {
+              "id": "i005",
+              "to_fact_id": "f006",
+              "creator": "cyber-2",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T05:18:57Z",
+              "concluded_at": "2026-11-20T05:39:34Z",
+              "open": false,
+              "description_chars": 272,
+              "description_sha256_16": "80fac1cc0439e8b9"
+            },
+            {
+              "id": "i006",
+              "to_fact_id": "f007",
+              "creator": "cyber-1",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T05:19:17Z",
+              "concluded_at": "2026-11-20T05:39:47Z",
+              "open": false,
+              "description_chars": 405,
+              "description_sha256_16": "68b4d49e7432c362"
+            },
+            {
+              "id": "i007",
+              "to_fact_id": "f005",
+              "creator": "cyber-1",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T05:21:21Z",
+              "concluded_at": "2026-11-20T05:31:05Z",
+              "open": false,
+              "description_chars": 304,
+              "description_sha256_16": "f1b3bfdaa6212749"
+            },
+            {
+              "id": "i008",
+              "to_fact_id": "f009",
+              "creator": "cyber-1",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T05:21:21Z",
+              "concluded_at": "2026-11-20T05:52:16Z",
+              "open": false,
+              "description_chars": 312,
+              "description_sha256_16": "50b44eec3aa1c9c3"
+            },
+            {
+              "id": "i009",
+              "to_fact_id": "f008",
+              "creator": "cyber-1",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T05:21:21Z",
+              "concluded_at": "2026-11-20T05:46:49Z",
+              "open": false,
+              "description_chars": 262,
+              "description_sha256_16": "a34ebdc31983b457"
+            },
+            {
+              "id": "i010",
+              "to_fact_id": null,
+              "creator": "cyber-2",
+              "worker": null,
+              "created_at": "2026-11-20T05:49:04Z",
+              "concluded_at": null,
+              "open": true,
+              "description_chars": 333,
+              "description_sha256_16": "1440765ca5c8a41a"
+            },
+            {
+              "id": "i011",
+              "to_fact_id": null,
+              "creator": "cyber-2",
+              "worker": null,
+              "created_at": "2026-11-20T05:49:05Z",
+              "concluded_at": null,
+              "open": true,
+              "description_chars": 275,
+              "description_sha256_16": "03ee95b403427a63"
+            },
+            {
+              "id": "i012",
+              "to_fact_id": "f010",
+              "creator": "cyber-2",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T05:49:05Z",
+              "concluded_at": "2026-11-20T06:05:29Z",
+              "open": false,
+              "description_chars": 221,
+              "description_sha256_16": "6aeb387b86e5a3a1"
+            },
+            {
+              "id": "i013",
+              "to_fact_id": "goal",
+              "creator": "cyber-3",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T06:05:48Z",
+              "concluded_at": "2026-11-20T06:05:48Z",
+              "open": false,
+              "description_chars": 271,
+              "description_sha256_16": "0d1788415bd45161"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run": "harbor",
+      "source_dir": "cairn-harbor",
+      "projects": [
+        {
+          "project": {
+            "id": "proj_001",
+            "title": "Pwn | no-safe-harbor",
+            "status": "stopped",
+            "bootstrap_enabled": true,
+            "created_at": "2026-11-20T04:33:01Z"
+          },
+          "counts": {
+            "facts": 6,
+            "intents": 4,
+            "hints": 1,
+            "open_intents": 0
+          },
+          "facts": [
+            {
+              "id": "f001",
+              "chars": 1088,
+              "text_sha256_16": "55d76334d1dcc0e7"
+            },
+            {
+              "id": "f002",
+              "chars": 746,
+              "text_sha256_16": "8b19e58607a27c2e"
+            },
+            {
+              "id": "f003",
+              "chars": 1699,
+              "text_sha256_16": "675e3a25bd2c3ad9"
+            },
+            {
+              "id": "f004",
+              "chars": 1858,
+              "text_sha256_16": "1cd625f5dbf1bcd7"
+            },
+            {
+              "id": "goal",
+              "chars": 260,
+              "text_sha256_16": "32f411fdcba5afa4"
+            },
+            {
+              "id": "origin",
+              "chars": 885,
+              "text_sha256_16": "adf02e095c36ac22"
+            }
+          ],
+          "intents": [
+            {
+              "id": "i001",
+              "to_fact_id": "f001",
+              "creator": "dispatcher.bootstrap",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T04:33:08Z",
+              "concluded_at": "2026-11-20T04:53:22Z",
+              "open": false,
+              "description_chars": 9,
+              "description_sha256_16": "333c04dd151a2a68"
+            },
+            {
+              "id": "i002",
+              "to_fact_id": "f002",
+              "creator": "cyber-1",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T04:57:37Z",
+              "concluded_at": "2026-11-20T05:18:22Z",
+              "open": false,
+              "description_chars": 398,
+              "description_sha256_16": "01dbb9fa120be701"
+            },
+            {
+              "id": "i003",
+              "to_fact_id": "f004",
+              "creator": "cyber-1",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T04:57:37Z",
+              "concluded_at": "2026-11-20T05:18:34Z",
+              "open": false,
+              "description_chars": 367,
+              "description_sha256_16": "48f2485ba9e17f1b"
+            },
+            {
+              "id": "i004",
+              "to_fact_id": "f003",
+              "creator": "cyber-1",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T04:57:37Z",
+              "concluded_at": "2026-11-20T05:18:30Z",
+              "open": false,
+              "description_chars": 342,
+              "description_sha256_16": "00b168de98177700"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run": "hfops",
+      "source_dir": "cairn-hfops",
+      "projects": [
+        {
+          "project": {
+            "id": "proj_001",
+            "title": "BurnHeart follow-up | Heartfire OPS",
+            "status": "stopped",
+            "bootstrap_enabled": true,
+            "created_at": "2026-11-20T04:15:36Z"
+          },
+          "counts": {
+            "facts": 15,
+            "intents": 13,
+            "hints": 1,
+            "open_intents": 0
+          },
+          "facts": [
+            {
+              "id": "f001",
+              "chars": 2453,
+              "text_sha256_16": "ac2543a25044ba7c"
+            },
+            {
+              "id": "f002",
+              "chars": 1331,
+              "text_sha256_16": "9970dfa1ce16ab3f"
+            },
+            {
+              "id": "f003",
+              "chars": 2561,
+              "text_sha256_16": "f3588a36d3dba43f"
+            },
+            {
+              "id": "f004",
+              "chars": 2758,
+              "text_sha256_16": "375f210623bfffe8"
+            },
+            {
+              "id": "f005",
+              "chars": 1562,
+              "text_sha256_16": "b25954abfc3c9766"
+            },
+            {
+              "id": "f006",
+              "chars": 1351,
+              "text_sha256_16": "92984a2db964e584"
+            },
+            {
+              "id": "f007",
+              "chars": 2350,
+              "text_sha256_16": "bca571bd70d604a2"
+            },
+            {
+              "id": "f008",
+              "chars": 1507,
+              "text_sha256_16": "ac1e77da8c728781"
+            },
+            {
+              "id": "f009",
+              "chars": 3038,
+              "text_sha256_16": "eec08d791425b8fb"
+            },
+            {
+              "id": "f010",
+              "chars": 2003,
+              "text_sha256_16": "8e856f3777f26f81"
+            },
+            {
+              "id": "f011",
+              "chars": 2222,
+              "text_sha256_16": "0625bc64db7344a2"
+            },
+            {
+              "id": "f012",
+              "chars": 2242,
+              "text_sha256_16": "68e0fb540fe8b0d3"
+            },
+            {
+              "id": "f013",
+              "chars": 1851,
+              "text_sha256_16": "ef16589b7db8cf63"
+            },
+            {
+              "id": "goal",
+              "chars": 302,
+              "text_sha256_16": "f799393c12851433"
+            },
+            {
+              "id": "origin",
+              "chars": 1003,
+              "text_sha256_16": "c6b28d04689d25c9"
+            }
+          ],
+          "intents": [
+            {
+              "id": "i001",
+              "to_fact_id": "f001",
+              "creator": "dispatcher.bootstrap",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T04:15:45Z",
+              "concluded_at": "2026-11-20T04:36:10Z",
+              "open": false,
+              "description_chars": 9,
+              "description_sha256_16": "333c04dd151a2a68"
+            },
+            {
+              "id": "i002",
+              "to_fact_id": "f004",
+              "creator": "cyber-3",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T04:58:36Z",
+              "concluded_at": "2026-11-20T05:19:19Z",
+              "open": false,
+              "description_chars": 301,
+              "description_sha256_16": "25b7abe76cc83bdd"
+            },
+            {
+              "id": "i003",
+              "to_fact_id": "f003",
+              "creator": "cyber-3",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T04:58:37Z",
+              "concluded_at": "2026-11-20T05:19:14Z",
+              "open": false,
+              "description_chars": 324,
+              "description_sha256_16": "87db7b3bf3aef1b9"
+            },
+            {
+              "id": "i004",
+              "to_fact_id": "f002",
+              "creator": "cyber-3",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T04:58:37Z",
+              "concluded_at": "2026-11-20T05:19:09Z",
+              "open": false,
+              "description_chars": 318,
+              "description_sha256_16": "ae6d8436686610cc"
+            },
+            {
+              "id": "i005",
+              "to_fact_id": "f007",
+              "creator": "cyber-3",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T05:41:43Z",
+              "concluded_at": "2026-11-20T06:02:15Z",
+              "open": false,
+              "description_chars": 295,
+              "description_sha256_16": "1dd65bda9aa4adda"
+            },
+            {
+              "id": "i006",
+              "to_fact_id": "f005",
+              "creator": "cyber-3",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T05:41:44Z",
+              "concluded_at": "2026-11-20T06:02:07Z",
+              "open": false,
+              "description_chars": 351,
+              "description_sha256_16": "e682eb6720d0a6a4"
+            },
+            {
+              "id": "i007",
+              "to_fact_id": "f006",
+              "creator": "cyber-3",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T05:41:44Z",
+              "concluded_at": "2026-11-20T06:02:11Z",
+              "open": false,
+              "description_chars": 315,
+              "description_sha256_16": "9733196155edc94e"
+            },
+            {
+              "id": "i008",
+              "to_fact_id": "f010",
+              "creator": "cyber-3",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T07:03:30Z",
+              "concluded_at": "2026-11-20T07:26:45Z",
+              "open": false,
+              "description_chars": 472,
+              "description_sha256_16": "05496429a653d284"
+            },
+            {
+              "id": "i009",
+              "to_fact_id": "f009",
+              "creator": "cyber-3",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T07:03:31Z",
+              "concluded_at": "2026-11-20T07:24:46Z",
+              "open": false,
+              "description_chars": 424,
+              "description_sha256_16": "045fed851d89b1be"
+            },
+            {
+              "id": "i010",
+              "to_fact_id": "f008",
+              "creator": "cyber-3",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T07:03:31Z",
+              "concluded_at": "2026-11-20T07:24:12Z",
+              "open": false,
+              "description_chars": 433,
+              "description_sha256_16": "cc0c9a3a9e91bdb6"
+            },
+            {
+              "id": "i011",
+              "to_fact_id": "f013",
+              "creator": "cyber-1",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T07:44:12Z",
+              "concluded_at": "2026-11-20T08:07:11Z",
+              "open": false,
+              "description_chars": 401,
+              "description_sha256_16": "71f8a54b68a104b4"
+            },
+            {
+              "id": "i012",
+              "to_fact_id": "f012",
+              "creator": "cyber-1",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T07:44:13Z",
+              "concluded_at": "2026-11-20T08:05:04Z",
+              "open": false,
+              "description_chars": 502,
+              "description_sha256_16": "3fdd26f67f5fdf96"
+            },
+            {
+              "id": "i013",
+              "to_fact_id": "f011",
+              "creator": "cyber-1",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T07:44:13Z",
+              "concluded_at": "2026-11-20T08:04:49Z",
+              "open": false,
+              "description_chars": 440,
+              "description_sha256_16": "b699802e5439650d"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run": "modelforge",
+      "source_dir": "cairn-modelforge",
+      "projects": [
+        {
+          "project": {
+            "id": "proj_001",
+            "title": "Web | ModelForge",
+            "status": "stopped",
+            "bootstrap_enabled": true,
+            "created_at": "2026-11-20T06:27:02Z"
+          },
+          "counts": {
+            "facts": 14,
+            "intents": 14,
+            "hints": 1,
+            "open_intents": 2
+          },
+          "facts": [
+            {
+              "id": "f001",
+              "chars": 757,
+              "text_sha256_16": "1338e1e86814cf40"
+            },
+            {
+              "id": "f002",
+              "chars": 1824,
+              "text_sha256_16": "94253b14ef5c441f"
+            },
+            {
+              "id": "f003",
+              "chars": 1196,
+              "text_sha256_16": "335593761e7e9704"
+            },
+            {
+              "id": "f004",
+              "chars": 1266,
+              "text_sha256_16": "0eb06e59f1882e02"
+            },
+            {
+              "id": "f005",
+              "chars": 1434,
+              "text_sha256_16": "907086dc530d1670"
+            },
+            {
+              "id": "f006",
+              "chars": 1518,
+              "text_sha256_16": "c1e379ab11da1f2b"
+            },
+            {
+              "id": "f007",
+              "chars": 1866,
+              "text_sha256_16": "22803965f7fb7474"
+            },
+            {
+              "id": "f008",
+              "chars": 1706,
+              "text_sha256_16": "126934a719b101a6"
+            },
+            {
+              "id": "f009",
+              "chars": 1911,
+              "text_sha256_16": "a9873696f61d80e2"
+            },
+            {
+              "id": "f010",
+              "chars": 1783,
+              "text_sha256_16": "3274eea2c1a283a0"
+            },
+            {
+              "id": "f011",
+              "chars": 2513,
+              "text_sha256_16": "15a7e84395897c32"
+            },
+            {
+              "id": "f012",
+              "chars": 1246,
+              "text_sha256_16": "cbd218dd1676d2dd"
+            },
+            {
+              "id": "goal",
+              "chars": 230,
+              "text_sha256_16": "fef138b56361618c"
+            },
+            {
+              "id": "origin",
+              "chars": 841,
+              "text_sha256_16": "74d1cb3d46626be4"
+            }
+          ],
+          "intents": [
+            {
+              "id": "i001",
+              "to_fact_id": "f001",
+              "creator": "dispatcher.bootstrap",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T06:27:07Z",
+              "concluded_at": "2026-11-20T06:48:30Z",
+              "open": false,
+              "description_chars": 9,
+              "description_sha256_16": "333c04dd151a2a68"
+            },
+            {
+              "id": "i002",
+              "to_fact_id": "f004",
+              "creator": "cyber-1",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T06:50:08Z",
+              "concluded_at": "2026-11-20T07:10:39Z",
+              "open": false,
+              "description_chars": 297,
+              "description_sha256_16": "ec165609b4d21266"
+            },
+            {
+              "id": "i003",
+              "to_fact_id": "f003",
+              "creator": "cyber-1",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T06:50:08Z",
+              "concluded_at": "2026-11-20T07:10:36Z",
+              "open": false,
+              "description_chars": 317,
+              "description_sha256_16": "12105d090943ce8c"
+            },
+            {
+              "id": "i004",
+              "to_fact_id": "f002",
+              "creator": "cyber-1",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T06:50:08Z",
+              "concluded_at": "2026-11-20T07:07:36Z",
+              "open": false,
+              "description_chars": 301,
+              "description_sha256_16": "f78c9de06de8d1b6"
+            },
+            {
+              "id": "i005",
+              "to_fact_id": "f005",
+              "creator": "cyber-1",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T07:09:27Z",
+              "concluded_at": "2026-11-20T07:26:55Z",
+              "open": false,
+              "description_chars": 257,
+              "description_sha256_16": "17c30cf4fc5507a8"
+            },
+            {
+              "id": "i006",
+              "to_fact_id": "f006",
+              "creator": "cyber-1",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T07:09:28Z",
+              "concluded_at": "2026-11-20T07:29:55Z",
+              "open": false,
+              "description_chars": 312,
+              "description_sha256_16": "a382fa2a427ea041"
+            },
+            {
+              "id": "i007",
+              "to_fact_id": "f009",
+              "creator": "cyber-2",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T07:38:16Z",
+              "concluded_at": "2026-11-20T07:59:31Z",
+              "open": false,
+              "description_chars": 356,
+              "description_sha256_16": "f86a2a4fc6b6ccdf"
+            },
+            {
+              "id": "i008",
+              "to_fact_id": "f007",
+              "creator": "cyber-2",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T07:38:16Z",
+              "concluded_at": "2026-11-20T07:59:17Z",
+              "open": false,
+              "description_chars": 391,
+              "description_sha256_16": "fffd38e73cf042e3"
+            },
+            {
+              "id": "i009",
+              "to_fact_id": "f008",
+              "creator": "cyber-2",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T07:38:16Z",
+              "concluded_at": "2026-11-20T07:59:28Z",
+              "open": false,
+              "description_chars": 381,
+              "description_sha256_16": "959d1ab3700687e2"
+            },
+            {
+              "id": "i010",
+              "to_fact_id": "f011",
+              "creator": "cyber-2",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T08:00:20Z",
+              "concluded_at": "2026-11-20T08:20:58Z",
+              "open": false,
+              "description_chars": 430,
+              "description_sha256_16": "f3aab4dd6a9c17c0"
+            },
+            {
+              "id": "i011",
+              "to_fact_id": "f010",
+              "creator": "cyber-3",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T08:02:23Z",
+              "concluded_at": "2026-11-20T08:07:59Z",
+              "open": false,
+              "description_chars": 497,
+              "description_sha256_16": "4002d4291d2645fc"
+            },
+            {
+              "id": "i012",
+              "to_fact_id": "f012",
+              "creator": "cyber-2",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T08:11:40Z",
+              "concluded_at": "2026-11-20T08:32:10Z",
+              "open": false,
+              "description_chars": 334,
+              "description_sha256_16": "cdc0823aaa0f6bce"
+            },
+            {
+              "id": "i013",
+              "to_fact_id": null,
+              "creator": "cyber-2",
+              "worker": null,
+              "created_at": "2026-11-20T08:11:40Z",
+              "concluded_at": null,
+              "open": true,
+              "description_chars": 347,
+              "description_sha256_16": "3a20455f08a4ecc9"
+            },
+            {
+              "id": "i014",
+              "to_fact_id": null,
+              "creator": "cyber-1",
+              "worker": null,
+              "created_at": "2026-11-20T08:29:47Z",
+              "concluded_at": null,
+              "open": true,
+              "description_chars": 437,
+              "description_sha256_16": "22a441fa63567e7a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run": "redstone",
+      "source_dir": "cairn-redstone",
+      "projects": [
+        {
+          "project": {
+            "id": "proj_001",
+            "title": "Reverse | Redstone",
+            "status": "stopped",
+            "bootstrap_enabled": true,
+            "created_at": "2026-11-20T04:55:28Z"
+          },
+          "counts": {
+            "facts": 27,
+            "intents": 29,
+            "hints": 1,
+            "open_intents": 4
+          },
+          "facts": [
+            {
+              "id": "f001",
+              "chars": 1350,
+              "text_sha256_16": "ac6e4da6467e1102"
+            },
+            {
+              "id": "f002",
+              "chars": 1535,
+              "text_sha256_16": "14f5036fa1fce5b6"
+            },
+            {
+              "id": "f003",
+              "chars": 1141,
+              "text_sha256_16": "2d77cf7c576b4c5d"
+            },
+            {
+              "id": "f004",
+              "chars": 850,
+              "text_sha256_16": "246c20ded5ec8ff2"
+            },
+            {
+              "id": "f005",
+              "chars": 2243,
+              "text_sha256_16": "7a9c80166806e3aa"
+            },
+            {
+              "id": "f006",
+              "chars": 1926,
+              "text_sha256_16": "653204cb84bb539e"
+            },
+            {
+              "id": "f007",
+              "chars": 1025,
+              "text_sha256_16": "163fd45191bd4764"
+            },
+            {
+              "id": "f008",
+              "chars": 2353,
+              "text_sha256_16": "4ff48ea174ccbdc1"
+            },
+            {
+              "id": "f009",
+              "chars": 1446,
+              "text_sha256_16": "311e39fe934e7404"
+            },
+            {
+              "id": "f010",
+              "chars": 2272,
+              "text_sha256_16": "2288a317ca9de41a"
+            },
+            {
+              "id": "f011",
+              "chars": 1766,
+              "text_sha256_16": "13cf0008ab415032"
+            },
+            {
+              "id": "f012",
+              "chars": 1093,
+              "text_sha256_16": "da2f7e381c1cadfe"
+            },
+            {
+              "id": "f013",
+              "chars": 1727,
+              "text_sha256_16": "97ea7cae386e420a"
+            },
+            {
+              "id": "f014",
+              "chars": 1153,
+              "text_sha256_16": "9fa49cdc6eadfab9"
+            },
+            {
+              "id": "f015",
+              "chars": 2072,
+              "text_sha256_16": "5153cce29c4dddbb"
+            },
+            {
+              "id": "f016",
+              "chars": 2192,
+              "text_sha256_16": "b74c434b9c14d401"
+            },
+            {
+              "id": "f017",
+              "chars": 2184,
+              "text_sha256_16": "e1141479d3a8d7df"
+            },
+            {
+              "id": "f018",
+              "chars": 1039,
+              "text_sha256_16": "a28f5ab2074a8324"
+            },
+            {
+              "id": "f019",
+              "chars": 1774,
+              "text_sha256_16": "0c09b4e7932f7d5c"
+            },
+            {
+              "id": "f020",
+              "chars": 898,
+              "text_sha256_16": "3cf9c40f43ea2a16"
+            },
+            {
+              "id": "f021",
+              "chars": 2030,
+              "text_sha256_16": "30f44fe494c274b7"
+            },
+            {
+              "id": "f022",
+              "chars": 2099,
+              "text_sha256_16": "d86e8509ed01d356"
+            },
+            {
+              "id": "f023",
+              "chars": 1316,
+              "text_sha256_16": "a82a9b30fe8f1764"
+            },
+            {
+              "id": "f024",
+              "chars": 1676,
+              "text_sha256_16": "0ad5be8a4c9d12d0"
+            },
+            {
+              "id": "f025",
+              "chars": 2943,
+              "text_sha256_16": "4d25abcff651be38"
+            },
+            {
+              "id": "goal",
+              "chars": 209,
+              "text_sha256_16": "12cba0d1b0836758"
+            },
+            {
+              "id": "origin",
+              "chars": 655,
+              "text_sha256_16": "ae0afe6912f7545f"
+            }
+          ],
+          "intents": [
+            {
+              "id": "i001",
+              "to_fact_id": "f001",
+              "creator": "dispatcher.bootstrap",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T04:55:34Z",
+              "concluded_at": "2026-11-20T05:16:37Z",
+              "open": false,
+              "description_chars": 9,
+              "description_sha256_16": "333c04dd151a2a68"
+            },
+            {
+              "id": "i002",
+              "to_fact_id": "f004",
+              "creator": "cyber-2",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T05:17:37Z",
+              "concluded_at": "2026-11-20T05:38:14Z",
+              "open": false,
+              "description_chars": 191,
+              "description_sha256_16": "4f021ab5e5c5cd7b"
+            },
+            {
+              "id": "i003",
+              "to_fact_id": "f003",
+              "creator": "cyber-2",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T05:17:37Z",
+              "concluded_at": "2026-11-20T05:38:11Z",
+              "open": false,
+              "description_chars": 206,
+              "description_sha256_16": "57ff571923da2aa1"
+            },
+            {
+              "id": "i004",
+              "to_fact_id": "f002",
+              "creator": "cyber-2",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T05:17:38Z",
+              "concluded_at": "2026-11-20T05:38:07Z",
+              "open": false,
+              "description_chars": 203,
+              "description_sha256_16": "5e0095af15f09962"
+            },
+            {
+              "id": "i005",
+              "to_fact_id": "f006",
+              "creator": "cyber-2",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T05:38:56Z",
+              "concluded_at": "2026-11-20T05:59:36Z",
+              "open": false,
+              "description_chars": 249,
+              "description_sha256_16": "28c852652155089a"
+            },
+            {
+              "id": "i006",
+              "to_fact_id": "f005",
+              "creator": "cyber-2",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T05:38:57Z",
+              "concluded_at": "2026-11-20T05:59:31Z",
+              "open": false,
+              "description_chars": 323,
+              "description_sha256_16": "4658634cf1a17888"
+            },
+            {
+              "id": "i007",
+              "to_fact_id": "f008",
+              "creator": "cyber-3",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T06:01:23Z",
+              "concluded_at": "2026-11-20T06:22:04Z",
+              "open": false,
+              "description_chars": 270,
+              "description_sha256_16": "2f4f1fe52cdf3a67"
+            },
+            {
+              "id": "i008",
+              "to_fact_id": "f007",
+              "creator": "cyber-3",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T06:01:23Z",
+              "concluded_at": "2026-11-20T06:21:56Z",
+              "open": false,
+              "description_chars": 266,
+              "description_sha256_16": "2f11eb7ac7f48ee4"
+            },
+            {
+              "id": "i009",
+              "to_fact_id": "f009",
+              "creator": "cyber-3",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T06:01:23Z",
+              "concluded_at": "2026-11-20T06:22:43Z",
+              "open": false,
+              "description_chars": 297,
+              "description_sha256_16": "7b3fba7cc2a12b01"
+            },
+            {
+              "id": "i010",
+              "to_fact_id": "f013",
+              "creator": "cyber-3",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T06:22:41Z",
+              "concluded_at": "2026-11-20T07:04:20Z",
+              "open": false,
+              "description_chars": 334,
+              "description_sha256_16": "a149932c60ba13ed"
+            },
+            {
+              "id": "i011",
+              "to_fact_id": "f012",
+              "creator": "cyber-3",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T06:22:42Z",
+              "concluded_at": "2026-11-20T06:43:54Z",
+              "open": false,
+              "description_chars": 347,
+              "description_sha256_16": "d3058ef7940f6b2d"
+            },
+            {
+              "id": "i012",
+              "to_fact_id": "f010",
+              "creator": "cyber-3",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T06:22:43Z",
+              "concluded_at": "2026-11-20T06:43:26Z",
+              "open": false,
+              "description_chars": 337,
+              "description_sha256_16": "aa17affe99af1dfa"
+            },
+            {
+              "id": "i013",
+              "to_fact_id": "f011",
+              "creator": "cyber-1",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T06:23:30Z",
+              "concluded_at": "2026-11-20T06:43:54Z",
+              "open": false,
+              "description_chars": 390,
+              "description_sha256_16": "e620cbfc86c3225c"
+            },
+            {
+              "id": "i014",
+              "to_fact_id": "f014",
+              "creator": "cyber-2",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T06:45:58Z",
+              "concluded_at": "2026-11-20T07:06:26Z",
+              "open": false,
+              "description_chars": 402,
+              "description_sha256_16": "b24dc1abddcc6f20"
+            },
+            {
+              "id": "i015",
+              "to_fact_id": "f015",
+              "creator": "cyber-2",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T06:45:58Z",
+              "concluded_at": "2026-11-20T07:07:27Z",
+              "open": false,
+              "description_chars": 342,
+              "description_sha256_16": "9e0ac707e327d2e8"
+            },
+            {
+              "id": "i016",
+              "to_fact_id": "f017",
+              "creator": "cyber-2",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T06:45:58Z",
+              "concluded_at": "2026-11-20T07:28:13Z",
+              "open": false,
+              "description_chars": 355,
+              "description_sha256_16": "6780343860eed132"
+            },
+            {
+              "id": "i017",
+              "to_fact_id": "f016",
+              "creator": "cyber-1",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T07:05:56Z",
+              "concluded_at": "2026-11-20T07:26:38Z",
+              "open": false,
+              "description_chars": 373,
+              "description_sha256_16": "7bd0efac38cd510a"
+            },
+            {
+              "id": "i018",
+              "to_fact_id": "f018",
+              "creator": "cyber-3",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T07:10:32Z",
+              "concluded_at": "2026-11-20T07:30:56Z",
+              "open": false,
+              "description_chars": 369,
+              "description_sha256_16": "5de87cc1ef595fa4"
+            },
+            {
+              "id": "i019",
+              "to_fact_id": null,
+              "creator": "cyber-3",
+              "worker": null,
+              "created_at": "2026-11-20T07:10:32Z",
+              "concluded_at": null,
+              "open": true,
+              "description_chars": 331,
+              "description_sha256_16": "9990544dd14ce503"
+            },
+            {
+              "id": "i020",
+              "to_fact_id": "f019",
+              "creator": "cyber-1",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T07:28:07Z",
+              "concluded_at": "2026-11-20T07:49:01Z",
+              "open": false,
+              "description_chars": 409,
+              "description_sha256_16": "269c93f6976a10f8"
+            },
+            {
+              "id": "i021",
+              "to_fact_id": "f023",
+              "creator": "cyber-1",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T07:28:07Z",
+              "concluded_at": "2026-11-20T08:12:20Z",
+              "open": false,
+              "description_chars": 357,
+              "description_sha256_16": "cf0cdeabbf6c8a19"
+            },
+            {
+              "id": "i022",
+              "to_fact_id": "f022",
+              "creator": "cyber-2",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T07:30:01Z",
+              "concluded_at": "2026-11-20T08:11:09Z",
+              "open": false,
+              "description_chars": 456,
+              "description_sha256_16": "7bcb37094f851414"
+            },
+            {
+              "id": "i023",
+              "to_fact_id": "f020",
+              "creator": "cyber-2",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T07:30:02Z",
+              "concluded_at": "2026-11-20T07:50:32Z",
+              "open": false,
+              "description_chars": 385,
+              "description_sha256_16": "04f953f8d12fe46d"
+            },
+            {
+              "id": "i024",
+              "to_fact_id": "f021",
+              "creator": "cyber-2",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T07:30:02Z",
+              "concluded_at": "2026-11-20T07:54:15Z",
+              "open": false,
+              "description_chars": 338,
+              "description_sha256_16": "e9a531314db9a441"
+            },
+            {
+              "id": "i025",
+              "to_fact_id": "f025",
+              "creator": "cyber-3",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T07:56:46Z",
+              "concluded_at": "2026-11-20T08:33:14Z",
+              "open": false,
+              "description_chars": 336,
+              "description_sha256_16": "ff692ccb98749e4a"
+            },
+            {
+              "id": "i026",
+              "to_fact_id": "f024",
+              "creator": "cyber-3",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T07:56:47Z",
+              "concluded_at": "2026-11-20T08:17:20Z",
+              "open": false,
+              "description_chars": 377,
+              "description_sha256_16": "cd0eb8a61433c9f1"
+            },
+            {
+              "id": "i027",
+              "to_fact_id": null,
+              "creator": "cyber-1",
+              "worker": null,
+              "created_at": "2026-11-20T08:14:34Z",
+              "concluded_at": null,
+              "open": true,
+              "description_chars": 517,
+              "description_sha256_16": "112102158286296b"
+            },
+            {
+              "id": "i028",
+              "to_fact_id": null,
+              "creator": "cyber-1",
+              "worker": null,
+              "created_at": "2026-11-20T08:16:43Z",
+              "concluded_at": null,
+              "open": true,
+              "description_chars": 445,
+              "description_sha256_16": "2614f0f4e7accd0e"
+            },
+            {
+              "id": "i029",
+              "to_fact_id": null,
+              "creator": "cyber-1",
+              "worker": null,
+              "created_at": "2026-11-20T08:16:43Z",
+              "concluded_at": null,
+              "open": true,
+              "description_chars": 429,
+              "description_sha256_16": "b13019a225df8746"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run": "rootless",
+      "source_dir": "cairn-rootless",
+      "projects": [
+        {
+          "project": {
+            "id": "proj_001",
+            "title": "Reverse | LUT Me In",
+            "status": "completed",
+            "bootstrap_enabled": true,
+            "created_at": "2026-11-20T02:33:13Z"
+          },
+          "counts": {
+            "facts": 4,
+            "intents": 5,
+            "hints": 2,
+            "open_intents": 2
+          },
+          "facts": [
+            {
+              "id": "f001",
+              "chars": 2255,
+              "text_sha256_16": "0de1be18ac7075e6"
+            },
+            {
+              "id": "f002",
+              "chars": 779,
+              "text_sha256_16": "6163c4f1f9d52f75"
+            },
+            {
+              "id": "goal",
+              "chars": 256,
+              "text_sha256_16": "789b47f2d016ef20"
+            },
+            {
+              "id": "origin",
+              "chars": 1462,
+              "text_sha256_16": "7d3fd3e423264bb5"
+            }
+          ],
+          "intents": [
+            {
+              "id": "i001",
+              "to_fact_id": "f001",
+              "creator": "dispatcher.bootstrap",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T02:33:17Z",
+              "concluded_at": "2026-11-20T02:53:45Z",
+              "open": false,
+              "description_chars": 9,
+              "description_sha256_16": "333c04dd151a2a68"
+            },
+            {
+              "id": "i002",
+              "to_fact_id": "f002",
+              "creator": "cyber-1",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T02:55:12Z",
+              "concluded_at": "2026-11-20T03:33:05Z",
+              "open": false,
+              "description_chars": 273,
+              "description_sha256_16": "0583f599bf830784"
+            },
+            {
+              "id": "i003",
+              "to_fact_id": null,
+              "creator": "cyber-1",
+              "worker": null,
+              "created_at": "2026-11-20T02:55:12Z",
+              "concluded_at": null,
+              "open": true,
+              "description_chars": 281,
+              "description_sha256_16": "85f2a8e6fb9b8639"
+            },
+            {
+              "id": "i004",
+              "to_fact_id": null,
+              "creator": "cyber-1",
+              "worker": null,
+              "created_at": "2026-11-20T02:55:12Z",
+              "concluded_at": null,
+              "open": true,
+              "description_chars": 314,
+              "description_sha256_16": "397fd1d350cd815f"
+            },
+            {
+              "id": "i005",
+              "to_fact_id": "goal",
+              "creator": "cyber-1",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T03:35:36Z",
+              "concluded_at": "2026-11-20T03:35:36Z",
+              "open": false,
+              "description_chars": 483,
+              "description_sha256_16": "1f0fe6f3c8b73154"
+            }
+          ]
+        },
+        {
+          "project": {
+            "id": "proj_002",
+            "title": "Pwn | passbox",
+            "status": "stopped",
+            "bootstrap_enabled": true,
+            "created_at": "2026-11-20T02:35:00Z"
+          },
+          "counts": {
+            "facts": 5,
+            "intents": 4,
+            "hints": 1,
+            "open_intents": 1
+          },
+          "facts": [
+            {
+              "id": "f001",
+              "chars": 1289,
+              "text_sha256_16": "7cf786b4dffe6502"
+            },
+            {
+              "id": "f002",
+              "chars": 666,
+              "text_sha256_16": "55c74b8174355d0a"
+            },
+            {
+              "id": "f003",
+              "chars": 841,
+              "text_sha256_16": "cc03fbd369a31bb9"
+            },
+            {
+              "id": "goal",
+              "chars": 236,
+              "text_sha256_16": "13b8a97011b89870"
+            },
+            {
+              "id": "origin",
+              "chars": 1990,
+              "text_sha256_16": "ae7e7f6549839568"
+            }
+          ],
+          "intents": [
+            {
+              "id": "i001",
+              "to_fact_id": "f001",
+              "creator": "dispatcher.bootstrap",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T02:35:08Z",
+              "concluded_at": "2026-11-20T02:55:35Z",
+              "open": false,
+              "description_chars": 9,
+              "description_sha256_16": "333c04dd151a2a68"
+            },
+            {
+              "id": "i002",
+              "to_fact_id": "f002",
+              "creator": "cyber-3",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T03:08:03Z",
+              "concluded_at": "2026-11-20T03:34:38Z",
+              "open": false,
+              "description_chars": 251,
+              "description_sha256_16": "d2e94c9ed4698e6e"
+            },
+            {
+              "id": "i003",
+              "to_fact_id": "f003",
+              "creator": "cyber-3",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T03:08:03Z",
+              "concluded_at": "2026-11-20T03:35:22Z",
+              "open": false,
+              "description_chars": 235,
+              "description_sha256_16": "8d97d95370889af0"
+            },
+            {
+              "id": "i004",
+              "to_fact_id": null,
+              "creator": "cyber-3",
+              "worker": null,
+              "created_at": "2026-11-20T03:08:03Z",
+              "concluded_at": null,
+              "open": true,
+              "description_chars": 269,
+              "description_sha256_16": "f7c39dab12d91a79"
+            }
+          ]
+        },
+        {
+          "project": {
+            "id": "proj_003",
+            "title": "Web | Heartfire OPS rules",
+            "status": "active",
+            "bootstrap_enabled": true,
+            "created_at": "2026-11-20T03:37:05Z"
+          },
+          "counts": {
+            "facts": 2,
+            "intents": 1,
+            "hints": 1,
+            "open_intents": 1
+          },
+          "facts": [
+            {
+              "id": "goal",
+              "chars": 149,
+              "text_sha256_16": "34bb176b4776fb11"
+            },
+            {
+              "id": "origin",
+              "chars": 2416,
+              "text_sha256_16": "85ba4c54f4d199ec"
+            }
+          ],
+          "intents": [
+            {
+              "id": "i001",
+              "to_fact_id": null,
+              "creator": "dispatcher.bootstrap",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T03:37:05Z",
+              "concluded_at": null,
+              "open": true,
+              "description_chars": 9,
+              "description_sha256_16": "333c04dd151a2a68"
+            }
+          ]
+        },
+        {
+          "project": {
+            "id": "proj_004",
+            "title": "Web | Diagnostic",
+            "status": "stopped",
+            "bootstrap_enabled": true,
+            "created_at": "2026-11-20T04:06:40Z"
+          },
+          "counts": {
+            "facts": 18,
+            "intents": 16,
+            "hints": 1,
+            "open_intents": 0
+          },
+          "facts": [
+            {
+              "id": "f001",
+              "chars": 1708,
+              "text_sha256_16": "b84fb4efaebecb32"
+            },
+            {
+              "id": "f002",
+              "chars": 2905,
+              "text_sha256_16": "6cb83ce3dfa315c9"
+            },
+            {
+              "id": "f003",
+              "chars": 1723,
+              "text_sha256_16": "c930cc09c1df94c1"
+            },
+            {
+              "id": "f004",
+              "chars": 3276,
+              "text_sha256_16": "0ff5d5970fbd6ef4"
+            },
+            {
+              "id": "f005",
+              "chars": 680,
+              "text_sha256_16": "f8991925887aae4a"
+            },
+            {
+              "id": "f006",
+              "chars": 2177,
+              "text_sha256_16": "41fc6f03fd04424d"
+            },
+            {
+              "id": "f007",
+              "chars": 1360,
+              "text_sha256_16": "c1f36cae92223dbc"
+            },
+            {
+              "id": "f008",
+              "chars": 1250,
+              "text_sha256_16": "773a198fbe8997ac"
+            },
+            {
+              "id": "f009",
+              "chars": 1675,
+              "text_sha256_16": "2542ebfcbaeee2b2"
+            },
+            {
+              "id": "f010",
+              "chars": 1271,
+              "text_sha256_16": "30856c1ee4de88b0"
+            },
+            {
+              "id": "f011",
+              "chars": 1829,
+              "text_sha256_16": "6c577faf80400227"
+            },
+            {
+              "id": "f012",
+              "chars": 779,
+              "text_sha256_16": "69e0a37e5ba52ddc"
+            },
+            {
+              "id": "f013",
+              "chars": 1036,
+              "text_sha256_16": "b29a0246bc276572"
+            },
+            {
+              "id": "f014",
+              "chars": 2236,
+              "text_sha256_16": "e7aa6fb8b8f294f2"
+            },
+            {
+              "id": "f015",
+              "chars": 1837,
+              "text_sha256_16": "5bc49d66c83a7602"
+            },
+            {
+              "id": "f016",
+              "chars": 1258,
+              "text_sha256_16": "9306069c0b6f908c"
+            },
+            {
+              "id": "goal",
+              "chars": 270,
+              "text_sha256_16": "3128286ef988ae17"
+            },
+            {
+              "id": "origin",
+              "chars": 745,
+              "text_sha256_16": "b37d2870500b87fc"
+            }
+          ],
+          "intents": [
+            {
+              "id": "i001",
+              "to_fact_id": "f001",
+              "creator": "dispatcher.bootstrap",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T04:06:43Z",
+              "concluded_at": "2026-11-20T04:27:01Z",
+              "open": false,
+              "description_chars": 9,
+              "description_sha256_16": "333c04dd151a2a68"
+            },
+            {
+              "id": "i002",
+              "to_fact_id": "f004",
+              "creator": "cyber-1",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T04:27:37Z",
+              "concluded_at": "2026-11-20T04:48:08Z",
+              "open": false,
+              "description_chars": 361,
+              "description_sha256_16": "0c72cd4684244f97"
+            },
+            {
+              "id": "i003",
+              "to_fact_id": "f003",
+              "creator": "cyber-1",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T04:27:37Z",
+              "concluded_at": "2026-11-20T04:48:04Z",
+              "open": false,
+              "description_chars": 342,
+              "description_sha256_16": "9ba02ed90d47d026"
+            },
+            {
+              "id": "i004",
+              "to_fact_id": "f002",
+              "creator": "cyber-1",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T04:27:38Z",
+              "concluded_at": "2026-11-20T04:39:04Z",
+              "open": false,
+              "description_chars": 371,
+              "description_sha256_16": "3b3ff8f7e227725f"
+            },
+            {
+              "id": "i005",
+              "to_fact_id": "f006",
+              "creator": "cyber-1",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T04:53:59Z",
+              "concluded_at": "2026-11-20T05:15:05Z",
+              "open": false,
+              "description_chars": 463,
+              "description_sha256_16": "b097b4b030dd11c7"
+            },
+            {
+              "id": "i006",
+              "to_fact_id": "f005",
+              "creator": "cyber-1",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T04:53:59Z",
+              "concluded_at": "2026-11-20T05:15:05Z",
+              "open": false,
+              "description_chars": 336,
+              "description_sha256_16": "34befb08e1af0949"
+            },
+            {
+              "id": "i007",
+              "to_fact_id": "f007",
+              "creator": "cyber-1",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T04:53:59Z",
+              "concluded_at": "2026-11-20T05:15:05Z",
+              "open": false,
+              "description_chars": 357,
+              "description_sha256_16": "83fe0559358a9306"
+            },
+            {
+              "id": "i008",
+              "to_fact_id": "f009",
+              "creator": "cyber-2",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T05:19:28Z",
+              "concluded_at": "2026-11-20T05:39:58Z",
+              "open": false,
+              "description_chars": 365,
+              "description_sha256_16": "531de382f2420c77"
+            },
+            {
+              "id": "i009",
+              "to_fact_id": "f008",
+              "creator": "cyber-2",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T05:19:28Z",
+              "concluded_at": "2026-11-20T05:39:58Z",
+              "open": false,
+              "description_chars": 314,
+              "description_sha256_16": "b4ec3f0528c53484"
+            },
+            {
+              "id": "i010",
+              "to_fact_id": "f010",
+              "creator": "cyber-2",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T05:19:28Z",
+              "concluded_at": "2026-11-20T05:40:07Z",
+              "open": false,
+              "description_chars": 332,
+              "description_sha256_16": "78cfb1fa65df1ced"
+            },
+            {
+              "id": "i011",
+              "to_fact_id": "f011",
+              "creator": "cyber-2",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T05:43:42Z",
+              "concluded_at": "2026-11-20T06:04:08Z",
+              "open": false,
+              "description_chars": 450,
+              "description_sha256_16": "4f0ae3f8f90fb20e"
+            },
+            {
+              "id": "i012",
+              "to_fact_id": "f013",
+              "creator": "cyber-1",
+              "worker": "cyber-3",
+              "created_at": "2026-11-20T06:12:45Z",
+              "concluded_at": "2026-11-20T06:33:10Z",
+              "open": false,
+              "description_chars": 346,
+              "description_sha256_16": "a2b6a34ce261a893"
+            },
+            {
+              "id": "i013",
+              "to_fact_id": "f014",
+              "creator": "cyber-1",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T06:12:45Z",
+              "concluded_at": "2026-11-20T06:33:20Z",
+              "open": false,
+              "description_chars": 338,
+              "description_sha256_16": "68ddf53694560302"
+            },
+            {
+              "id": "i014",
+              "to_fact_id": "f012",
+              "creator": "cyber-1",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T06:12:45Z",
+              "concluded_at": "2026-11-20T06:33:09Z",
+              "open": false,
+              "description_chars": 386,
+              "description_sha256_16": "a95bdccb2abe9506"
+            },
+            {
+              "id": "i015",
+              "to_fact_id": "f016",
+              "creator": "cyber-3",
+              "worker": "cyber-2",
+              "created_at": "2026-11-20T06:35:36Z",
+              "concluded_at": "2026-11-20T06:56:19Z",
+              "open": false,
+              "description_chars": 357,
+              "description_sha256_16": "5f188d5a6b551961"
+            },
+            {
+              "id": "i016",
+              "to_fact_id": "f015",
+              "creator": "cyber-3",
+              "worker": "cyber-1",
+              "created_at": "2026-11-20T06:35:36Z",
+              "concluded_at": "2026-11-20T06:53:30Z",
+              "open": false,
+              "description_chars": 432,
+              "description_sha256_16": "baadffe93502b844"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
